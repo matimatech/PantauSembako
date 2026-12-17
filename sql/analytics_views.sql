@@ -1,0 +1,115 @@
+-- Alert history table (supports 3-day cooldown per commodity, market, and rule)
+CREATE TABLE IF NOT EXISTS price_alerts (
+    id SERIAL PRIMARY KEY,
+    alert_date DATE NOT NULL,
+    commodity_id INTEGER NOT NULL REFERENCES commodities(id),
+    source TEXT NOT NULL,
+    market_type TEXT NOT NULL,
+    rule_code TEXT NOT NULL,
+    price_idr INTEGER NOT NULL,
+    reference_price_idr INTEGER,
+    pct_change NUMERIC(6, 2),
+    message TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_price_alerts_daily UNIQUE (
+        alert_date,
+        commodity_id,
+        source,
+        market_type,
+        rule_code
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_price_alerts_cooldown
+    ON price_alerts (commodity_id, source, market_type, rule_code, alert_date DESC);
+
+-- Daily price metrics using SQL window functions (excludes current day from baselines)
+CREATE OR REPLACE VIEW v_daily_price_metrics AS
+WITH windowed AS (
+    SELECT
+        dp.price_date,
+        dp.commodity_id,
+        c.slug AS commodity_slug,
+        c.name AS commodity_name,
+        c.unit,
+        dp.source,
+        dp.market_type,
+        dp.province_code,
+        dp.price_idr,
+        LAG(dp.price_idr) OVER (
+            PARTITION BY dp.commodity_id, dp.source, dp.market_type, dp.province_code
+            ORDER BY dp.price_date
+        ) AS prev_day_price,
+        AVG(dp.price_idr) OVER (
+            PARTITION BY dp.commodity_id, dp.source, dp.market_type, dp.province_code
+            ORDER BY dp.price_date
+            ROWS BETWEEN 7 PRECEDING AND 1 PRECEDING
+        ) AS ma7_prev,
+        MAX(dp.price_idr) OVER (
+            PARTITION BY dp.commodity_id, dp.source, dp.market_type, dp.province_code
+            ORDER BY dp.price_date
+            ROWS BETWEEN 30 PRECEDING AND 1 PRECEDING
+        ) AS max_30d_prev,
+        COUNT(dp.price_idr) OVER (
+            PARTITION BY dp.commodity_id, dp.source, dp.market_type, dp.province_code
+            ORDER BY dp.price_date
+            ROWS BETWEEN 30 PRECEDING AND 1 PRECEDING
+        ) AS history_days
+    FROM daily_prices dp
+    JOIN commodities c ON c.id = dp.commodity_id
+    WHERE dp.price_idr IS NOT NULL
+)
+SELECT
+    price_date,
+    commodity_id,
+    commodity_slug,
+    commodity_name,
+    unit,
+    source,
+    market_type,
+    province_code,
+    price_idr,
+    prev_day_price,
+    ROUND(((price_idr - prev_day_price)::NUMERIC / NULLIF(prev_day_price, 0)) * 100, 2) AS pct_vs_prev_day,
+    ROUND(ma7_prev, 0)::INTEGER AS ma7_prev,
+    ROUND(((price_idr - ma7_prev) / NULLIF(ma7_prev, 0)) * 100, 2) AS pct_vs_ma7,
+    max_30d_prev,
+    history_days,
+    (history_days >= 5 AND price_idr > max_30d_prev) AS is_30d_high
+FROM windowed;
+
+-- Latest cross-market & cross-source comparison per commodity (for UMKM dashboard & briefs)
+CREATE OR REPLACE VIEW v_latest_market_summary AS
+WITH latest_date AS (
+    SELECT MAX(price_date) AS max_date FROM daily_prices
+),
+pivoted AS (
+    SELECT
+        m.price_date,
+        m.commodity_slug,
+        m.commodity_name,
+        m.unit,
+        MAX(m.price_idr) FILTER (WHERE m.source = 'pihps' AND m.market_type = 'big_market') AS pihps_wholesale_idr,
+        MAX(m.price_idr) FILTER (WHERE m.source = 'pihps' AND m.market_type = 'traditional_market') AS pihps_retail_idr,
+        MAX(m.price_idr) FILTER (WHERE m.source = 'sp2kp' AND m.market_type = 'retail_province') AS sp2kp_retail_idr,
+        MAX(m.pct_vs_ma7) FILTER (WHERE m.source = 'pihps' AND m.market_type = 'traditional_market') AS pihps_retail_pct_ma7,
+        MAX(m.pct_vs_ma7) FILTER (WHERE m.source = 'sp2kp' AND m.market_type = 'retail_province') AS sp2kp_retail_pct_ma7
+    FROM v_daily_price_metrics m
+    JOIN latest_date ld ON m.price_date = ld.max_date
+    GROUP BY m.price_date, m.commodity_slug, m.commodity_name, m.unit
+)
+SELECT
+    price_date,
+    commodity_slug,
+    commodity_name,
+    unit,
+    pihps_wholesale_idr,
+    pihps_retail_idr,
+    sp2kp_retail_idr,
+    (pihps_retail_idr - pihps_wholesale_idr) AS wholesale_retail_spread_idr,
+    ROUND(((pihps_retail_idr - pihps_wholesale_idr)::NUMERIC / NULLIF(pihps_wholesale_idr, 0)) * 100, 2) AS wholesale_retail_spread_pct,
+    (pihps_retail_idr - sp2kp_retail_idr) AS cross_source_gap_idr,
+    pihps_retail_pct_ma7,
+    sp2kp_retail_pct_ma7
+FROM pivoted
+ORDER BY commodity_name;
