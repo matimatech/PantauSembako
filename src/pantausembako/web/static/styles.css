@@ -183,6 +183,35 @@ body {
   font-size: 0.72rem;
 }
 
+.maker-credit {
+  margin-top: 10px;
+  padding: 2px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.maker-label {
+  font-size: 0.7rem;
+  color: var(--ink-soft);
+}
+
+.maker-name {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.maker-name strong {
+  color: var(--green-dark);
+  font-weight: 700;
+}
+
+.maker-name:hover {
+  color: var(--ink);
+}
+
 /* Main Column */
 .main-column {
   display: flex;

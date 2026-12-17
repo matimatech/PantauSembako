@@ -6,6 +6,7 @@ import sys
 import time
 
 from pantausembako.analytics.alerts import evaluate_and_save_alerts
+from pantausembako.bot.notifier import notify_alerts
 from pantausembako.ingestion.pihps import run_pihps_ingestion
 from pantausembako.ingestion.sp2kp import run_sp2kp_ingestion
 from pantausembako.storage.db import upsert_daily_prices
@@ -49,22 +50,32 @@ def run_daily_pipeline() -> bool:
     for alert in new_alerts:
         logger.warning("Alert: %s", alert["message"])
 
+    # 5. Send Telegram notification if new alerts exist and bot is configured
+    notified = False
+    if new_alerts:
+        try:
+            notified = notify_alerts(new_alerts)
+        except Exception:
+            logger.exception("Failed to send Telegram alert notification")
+
     elapsed = time.monotonic() - started_at
 
     if failed_sources:
         logger.warning(
-            "Pipeline finished with partial failures (%s) | upserted=%d | alerts=%d | elapsed=%.2fs",
+            "Pipeline finished with partial failures (%s) | upserted=%d | alerts=%d | telegram=%s | elapsed=%.2fs",
             ", ".join(failed_sources),
             loaded,
             len(new_alerts),
+            notified,
             elapsed,
         )
         return False
 
     logger.info(
-        "Pipeline succeeded | upserted=%d | alerts=%d | elapsed=%.2fs",
+        "Pipeline succeeded | upserted=%d | alerts=%d | telegram=%s | elapsed=%.2fs",
         loaded,
         len(new_alerts),
+        notified,
         elapsed,
     )
     return True
