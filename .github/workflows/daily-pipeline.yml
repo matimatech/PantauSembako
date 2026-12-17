@@ -1,0 +1,51 @@
+name: Daily PantauSembako Pipeline
+
+on:
+  schedule:
+    # 10:30 WITA (02:30 UTC) and 16:00 WITA (08:00 UTC)
+    - cron: "30 2 * * *"
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: daily-pipeline
+  cancel-in-progress: false
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Ensure database schema and analytics views
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          uv run python -c "
+          from pathlib import Path
+          import os, psycopg
+          url = os.environ['DATABASE_URL']
+          with psycopg.connect(url) as conn:
+              for path in ('sql/schema.sql', 'sql/analytics_views.sql'):
+                  conn.execute(Path(path).read_text(encoding='utf-8'))
+          print('Schema and views verified.')
+          "
+
+      - name: Run daily ETL and alert pipeline
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: uv run python -m pantausembako.pipeline
