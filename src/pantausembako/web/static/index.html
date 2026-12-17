@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PantauSembako Sulsel — Pantauan Harga Bahan Dapur UMKM</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" aria-label="Navigasi utama">
+      <div class="sidebar-brand">
+        <span class="brand-accent">Pantau</span><span class="brand-dark">Sembako</span>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button type="button" class="nav-item is-active" data-view="all">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.7" />
+            <rect x="11.5" y="2.5" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.7" />
+            <rect x="2.5" y="11.5" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.7" />
+            <rect x="11.5" y="11.5" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.7" />
+          </svg>
+          <span>Beranda</span>
+          <span class="nav-badge" id="nav-count-all">5</span>
+        </button>
+
+        <button type="button" class="nav-item" data-view="rising">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3 14.5L8 9.5L11.5 13L17 6.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M13 6.5H17V10.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>Lagi Naik</span>
+          <span class="nav-badge is-alert" id="nav-count-rising">0</span>
+        </button>
+
+        <button type="button" class="nav-item" data-view="savings">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M4 7.5H16L15 16.5H5L4 7.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+            <path d="M7.5 7.5V5.5C7.5 4.1 8.6 3 10 3C11.4 3 12.5 4.1 12.5 5.5V7.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+          <span>Hemat Grosir</span>
+        </button>
+
+        <button type="button" class="nav-item" data-view="stable">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.7" />
+            <path d="M7 10.2L9.2 12.4L13.5 7.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>Harga Stabil</span>
+          <span class="nav-badge" id="nav-count-stable">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="region-box">
+          <div>
+            <strong>Sulawesi Selatan</strong>
+            <span>PIHPS BI &amp; SP2KP Kemendag</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-column">
+      <header class="topbar">
+        <label class="search-field" for="search-input">
+          <span class="sr-only">Cari bahan dapur</span>
+          <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.8" />
+            <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Cari bahan dapur, misalnya cabai, bawang, atau telur..."
+            autocomplete="off"
+          />
+        </label>
+
+        <div class="topbar-right">
+          <div id="topbar-alert-pill" class="topbar-pill is-calm" aria-live="polite">
+            <span id="topbar-alert-text">Memuat status pasar...</span>
+          </div>
+          <div class="date-pill">
+            <span>Update</span>
+            <strong id="updated-date">-</strong>
+          </div>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- Categories Row (like reference) -->
+        <section class="section-block" aria-label="Kategori bahan dapur">
+          <div class="section-head">
+            <h2>Kategori Bahan</h2>
+            <span class="section-note">Pilih kategori untuk menyaring cepat</span>
+          </div>
+          <div id="category-row" class="category-row" role="tablist" aria-label="Filter kategori"></div>
+        </section>
+
+        <!-- Product Cards Grid (like Popular Products) -->
+        <section class="section-block" aria-label="Harga bahan pokok hari ini">
+          <div class="section-head">
+            <div>
+              <h2 id="products-heading">Harga Bahan Hari Ini</h2>
+              <p class="section-sub">Klik kartu mana saja untuk lihat penjelasan lengkap &amp; grafik naik-turun hariannya.</p>
+            </div>
+            <button type="button" id="reset-filter-btn" class="text-link-btn" hidden>Tampilkan Semua</button>
+          </div>
+          <div id="cards-grid" class="products-grid" aria-live="polite">
+            <div class="state-box">Mengambil harga terbaru dari pasar...</div>
+          </div>
+        </section>
+
+        <!-- Bottom 2-Column Analytics Section (like Discount Shop + Last Order) -->
+        <section class="bottom-grid" aria-label="Peluang hemat kulakan dan pantauan harga">
+          <div class="section-block">
+            <div class="section-head">
+              <div>
+                <h2>Peluang Hemat Kulakan</h2>
+                <p class="section-sub">Selisih harga terbesar jika belanja ke Pedagang Besar (Grosir)</p>
+              </div>
+            </div>
+            <div id="savings-grid" class="savings-grid"></div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-head">
+              <div>
+                <h2>Pantauan Mingguan</h2>
+                <p class="section-sub">Perubahan dibanding rata-rata 7 hari lalu</p>
+              </div>
+            </div>
+            <div id="watch-list" class="watch-list"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Commodity Detail Modal -->
+  <div id="detail-modal" class="modal-backdrop" hidden>
+    <div
+      class="modal-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title"
+    >
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div id="modal-art" class="modal-art" aria-hidden="true"></div>
+          <div>
+            <div class="modal-title-row">
+              <h2 id="modal-title">Detail Bahan</h2>
+              <span id="modal-badge" class="status-pill"></span>
+            </div>
+            <p id="modal-subtitle" class="modal-subtitle"></p>
+          </div>
+        </div>
+        <button
+          id="modal-close"
+          type="button"
+          class="close-btn"
+          aria-label="Tutup jendela detail"
+        >
+          Tutup
+        </button>
+      </div>
+
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=3" defer></script>
+</body>
+</html>
