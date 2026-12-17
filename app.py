@@ -1,9 +1,9 @@
-"""Vercel serverless entrypoint for the PantauSembako FastAPI dashboard."""
+"""Vercel zero-config FastAPI entrypoint for PantauSembako."""
 
 from pathlib import Path
 import sys
 
-SRC_DIR = Path(__file__).resolve().parent.parent / "src"
+SRC_DIR = Path(__file__).resolve().parent / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
