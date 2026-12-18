@@ -69,7 +69,7 @@ def save_raw_json(payload: dict, start_date: str, end_date: str) -> Path:
 
 def run_sp2kp_ingestion(lookback_days: int = config.DEFAULT_LOOKBACK_DAYS) -> Path:
     """Pull Sulawesi Selatan daily prices from SP2KP."""
-    end_dt = date.today()
+    end_dt = datetime.now(timezone(timedelta(hours=8))).date()
     start_dt = end_dt - timedelta(days=lookback_days)
     start_str = start_dt.isoformat()
     end_str = end_dt.isoformat()

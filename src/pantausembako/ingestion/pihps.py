@@ -80,7 +80,7 @@ def save_raw_json(
 
 def run_pihps_ingestion(lookback_days: int = config.DEFAULT_LOOKBACK_DAYS) -> list[Path]:
     """Pull Sulawesi Selatan daily prices for all configured PIHPS market types."""
-    end_dt = date.today()
+    end_dt = datetime.now(timezone(timedelta(hours=8))).date()
     start_dt = end_dt - timedelta(days=lookback_days)
     start_str = start_dt.isoformat()
     end_str = end_dt.isoformat()

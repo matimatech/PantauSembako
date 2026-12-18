@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -31,21 +31,25 @@ def serve_index() -> FileResponse:
 
 @app.get("/api/dashboard")
 def get_dashboard(
+    response: Response,
     days: int = Query(default=14, ge=7, le=60),
 ) -> dict[str, Any]:
     """Return latest commodity cards, sparklines, and active alerts."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
     return fetch_dashboard_summary(sparkline_days=days)
 
 
 @app.get("/api/commodities/{slug}")
 def get_commodity_detail(
     slug: str,
+    response: Response,
     days: int = Query(default=30, ge=7, le=90),
 ) -> dict[str, Any]:
     """Return daily price history and fluctuation details for one commodity."""
     detail = fetch_commodity_detail(slug=slug, days=days)
     if detail is None:
         raise HTTPException(status_code=404, detail="Commodity not found.")
+    response.headers["Cache-Control"] = "no-store, max-age=0"
     return detail
 
 

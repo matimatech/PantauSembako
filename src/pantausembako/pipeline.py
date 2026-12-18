@@ -1,6 +1,6 @@
 """Daily ETL entrypoint: ingest PIHPS & SP2KP -> clean -> upsert -> evaluate alerts."""
 
-from datetime import date
+from datetime import datetime, timedelta, timezone
 import logging
 import sys
 import time
@@ -19,10 +19,13 @@ logging.basicConfig(
 logger = logging.getLogger("pantausembako.pipeline")
 
 
+WITA_TZ = timezone(timedelta(hours=8))
+
+
 def run_daily_pipeline() -> bool:
     """Run the full daily ETL pipeline. Returns True if all sources succeeded."""
     started_at = time.monotonic()
-    target_date = date.today().isoformat()
+    target_date = datetime.now(WITA_TZ).date().isoformat()
     failed_sources: list[str] = []
 
     logger.info("Starting daily pipeline for %s", target_date)

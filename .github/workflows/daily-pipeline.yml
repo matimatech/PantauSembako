@@ -2,9 +2,9 @@ name: Daily PantauSembako Pipeline
 
 on:
   schedule:
-    # 10:30 WITA (02:30 UTC) and 16:00 WITA (08:00 UTC)
-    - cron: "30 2 * * *"
-    - cron: "0 8 * * *"
+    # Off-peak minutes: 10:17 WITA (02:17 UTC) and 16:17 WITA (08:17 UTC)
+    - cron: "17 2 * * *"
+    - cron: "17 8 * * *"
   workflow_dispatch:
 
 concurrency:
