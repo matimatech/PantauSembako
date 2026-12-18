@@ -160,6 +160,17 @@ body {
   color: #ffffff;
 }
 
+.nav-item.is-bot {
+  margin-top: 6px;
+  color: var(--blue);
+  background: #edf5fb;
+}
+
+.nav-item.is-bot:hover {
+  background: #dfeef9;
+  color: #1f4f75;
+}
+
 .sidebar-footer {
   margin-top: auto;
   padding-top: 14px;
@@ -1015,6 +1026,161 @@ body {
   color: #842319;
 }
 
+/* Telegram Bot Modal & Connect Bar */
+.bot-modal-panel {
+  max-width: 540px;
+}
+
+.bot-modal-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: #edf5fb;
+  color: var(--blue);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.bot-modal-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.bot-hero-box {
+  padding: 16px;
+  background: #edf5fb;
+  border: 1px solid #cce0f0;
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bot-hero-box p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink);
+  line-height: 1.55;
+}
+
+.bot-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 18px;
+  background: var(--green);
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: var(--radius-md);
+  box-shadow: 0 6px 14px rgba(29, 180, 104, 0.25);
+  transition: background-color 0.15s ease;
+}
+
+.bot-cta-btn:hover {
+  background: var(--green-dark);
+}
+
+.bot-unconfigured {
+  padding: 12px 14px;
+  background: var(--amber-soft);
+  border: 1px solid var(--amber-border);
+  border-radius: var(--radius-sm);
+  font-size: 0.84rem;
+  color: #7c4706;
+}
+
+.bot-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
+.command-list {
+  display: grid;
+  gap: 8px;
+}
+
+.command-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.command-info code {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--green-dark);
+}
+
+.command-info span {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.copy-cmd-btn {
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--bg-white);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.copy-cmd-btn:hover {
+  border-color: var(--green);
+  color: var(--green-dark);
+}
+
+.modal-bot-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #edf5fb;
+  border: 1px solid #cce0f0;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+}
+
+.modal-bot-btn {
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--blue);
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.modal-bot-btn:hover {
+  background: #235275;
+}
+
 @media (max-width: 960px) {
   .app-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -1053,6 +1219,10 @@ body {
     font-size: 0.84rem;
     white-space: nowrap;
     flex-shrink: 0;
+  }
+
+  .nav-item.is-bot {
+    margin-top: 0;
   }
 
   .sidebar-footer {

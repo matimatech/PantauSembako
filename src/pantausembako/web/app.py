@@ -1,16 +1,25 @@
 """FastAPI web server for the PantauSembako UMKM dashboard."""
 
+import hmac
+import logging
+import os
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from dotenv import load_dotenv
+from fastapi import FastAPI, Header, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from pantausembako.bot.notifier import get_telegram_config, send_telegram_message
+from pantausembako.bot.polling import handle_command
+from pantausembako.ingestion.config import ROOT_DIR
 from pantausembako.web.queries import (
     fetch_commodity_detail,
     fetch_dashboard_summary,
 )
+
+logger = logging.getLogger("pantausembako.web")
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -21,6 +30,15 @@ app = FastAPI(
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+def get_bot_info() -> dict[str, str | None]:
+    """Return public Telegram bot link info if TELEGRAM_BOT_USERNAME is configured."""
+    load_dotenv(ROOT_DIR / ".env")
+    raw = (os.getenv("TELEGRAM_BOT_USERNAME") or "").strip().lstrip("@")
+    if not raw:
+        return {"username": None, "url": None}
+    return {"username": raw, "url": f"https://t.me/{raw}?start=web"}
 
 
 @app.get("/", include_in_schema=False)
@@ -34,9 +52,11 @@ def get_dashboard(
     response: Response,
     days: int = Query(default=14, ge=7, le=60),
 ) -> dict[str, Any]:
-    """Return latest commodity cards, sparklines, and active alerts."""
+    """Return latest commodity cards, sparklines, active alerts, and Telegram bot link."""
     response.headers["Cache-Control"] = "no-store, max-age=0"
-    return fetch_dashboard_summary(sparkline_days=days)
+    data = fetch_dashboard_summary(sparkline_days=days)
+    data["bot"] = get_bot_info()
+    return data
 
 
 @app.get("/api/commodities/{slug}")
@@ -51,6 +71,39 @@ def get_commodity_detail(
         raise HTTPException(status_code=404, detail="Commodity not found.")
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return detail
+
+
+@app.post("/api/telegram/webhook")
+def telegram_webhook(
+    payload: dict[str, Any],
+    x_telegram_bot_api_secret_token: str | None = Header(default=None),
+) -> dict[str, bool]:
+    """Handle incoming Telegram Bot webhook updates on serverless deployments."""
+    load_dotenv(ROOT_DIR / ".env")
+    expected_secret = (os.getenv("TELEGRAM_WEBHOOK_SECRET") or "").strip()
+    if expected_secret:
+        received = (x_telegram_bot_api_secret_token or "").strip()
+        if not hmac.compare_digest(received, expected_secret):
+            raise HTTPException(status_code=403, detail="Invalid webhook secret.")
+
+    message = payload.get("message") or {}
+    text = message.get("text")
+    chat_id = str((message.get("chat") or {}).get("id") or "")
+    if not text or not chat_id:
+        return {"ok": True}
+
+    token, _ = get_telegram_config()
+    if not token:
+        logger.warning("Telegram webhook received a message, but TELEGRAM_BOT_TOKEN is missing.")
+        return {"ok": True}
+
+    try:
+        reply = handle_command(text)
+        send_telegram_message(reply, chat_id=chat_id, token=token)
+    except Exception:
+        logger.exception("Failed to process Telegram webhook message for chat_id=%s", chat_id)
+
+    return {"ok": True}
 
 
 def run() -> None:
