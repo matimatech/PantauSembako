@@ -1,12 +1,15 @@
 """FastAPI web server for the PantauSembako UMKM dashboard."""
 
+import os
 from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from pantausembako.ingestion.config import ROOT_DIR
 from pantausembako.web.queries import (
     fetch_commodity_detail,
     fetch_dashboard_summary,
@@ -23,6 +26,15 @@ if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
+def get_bot_info() -> dict[str, str | None]:
+    """Return public Telegram bot link info if TELEGRAM_BOT_USERNAME is configured."""
+    load_dotenv(ROOT_DIR / ".env")
+    raw = (os.getenv("TELEGRAM_BOT_USERNAME") or "").strip().lstrip("@")
+    if not raw:
+        return {"username": None, "url": None}
+    return {"username": raw, "url": f"https://t.me/{raw}?start=web"}
+
+
 @app.get("/", include_in_schema=False)
 def serve_index() -> FileResponse:
     """Serve the main UMKM dashboard page."""
@@ -34,9 +46,11 @@ def get_dashboard(
     response: Response,
     days: int = Query(default=14, ge=7, le=60),
 ) -> dict[str, Any]:
-    """Return latest commodity cards, sparklines, and active alerts."""
+    """Return latest commodity cards, sparklines, active alerts, and Telegram bot link."""
     response.headers["Cache-Control"] = "no-store, max-age=0"
-    return fetch_dashboard_summary(sparkline_days=days)
+    data = fetch_dashboard_summary(sparkline_days=days)
+    data["bot"] = get_bot_info()
+    return data
 
 
 @app.get("/api/commodities/{slug}")

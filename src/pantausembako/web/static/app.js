@@ -1,12 +1,20 @@
 const state = {
   commodities: [],
   alerts: [],
+  bot: { username: null, url: null },
   updatedAt: null,
   view: "all",
   category: "all",
   search: "",
   lastFocusedEl: null,
 };
+
+const BOT_COMMANDS = [
+  { cmd: "/harga", desc: "Lihat daftar harga 5 bahan dapur hari ini" },
+  { cmd: "/hemat", desc: "Urutan bahan paling hemat kalau beli di pedagang besar" },
+  { cmd: "/peringatan", desc: "Cek bahan apa saja yang sedang naik tajam" },
+  { cmd: "/cek cabai", desc: "Rincian fluktuasi 1 bahan (bisa ganti bawang, telur, beras, minyak)" },
+];
 
 const STATUS_META = {
   spike: { label: "Naik tajam", className: "status-spike", cardClass: "is-spike" },
@@ -661,6 +669,11 @@ async function openCommodityModal(slug) {
       </div>
 
       ${alertsHtml}
+
+      <div class="modal-bot-bar">
+        <span>Mau cek harga <strong>${commodity.name}</strong> kapan saja lewat chat?</span>
+        <button type="button" id="detail-open-bot-btn" class="modal-bot-btn">Hubungkan Bot Telegram</button>
+      </div>
     `;
 
     renderDetailChart(
@@ -668,6 +681,10 @@ async function openCommodityModal(slug) {
       history,
       commodity.unit
     );
+    document.getElementById("detail-open-bot-btn").addEventListener("click", () => {
+      closeModal();
+      openBotModal(commodity.name);
+    });
     document.getElementById("modal-close").focus();
   } catch (err) {
     bodyEl.innerHTML = `<div class="state-box">Maaf, rincian harga belum bisa dimuat sekarang. Coba klik lagi beberapa saat lagi.</div>`;
@@ -676,6 +693,97 @@ async function openCommodityModal(slug) {
 
 function closeModal() {
   const modal = document.getElementById("detail-modal");
+  modal.hidden = true;
+  document.body.style.overflow = "";
+  if (state.lastFocusedEl) {
+    state.lastFocusedEl.focus();
+  }
+}
+
+function openBotModal(commodityName = null) {
+  const modal = document.getElementById("bot-modal");
+  const bodyEl = document.getElementById("bot-modal-body");
+  const { username, url } = state.bot;
+
+  const ctaHtml = url
+    ? `
+      <a class="bot-cta-btn" href="${url}" target="_blank" rel="noopener noreferrer">
+        Buka @${username} di Telegram &rarr;
+      </a>
+    `
+    : `
+      <div class="bot-unconfigured">
+        Tautan bot belum diaktifkan. Tambahkan <code>TELEGRAM_BOT_USERNAME</code> di pengaturan server (<code>.env</code> atau Vercel Environment Variables) agar tombol langsung membuka bot Telegram.
+      </div>
+    `;
+
+  const commands = commodityName
+    ? [
+        ...BOT_COMMANDS.slice(0, 3),
+        {
+          cmd: `/cek ${commodityName.split(" ")[0].toLowerCase()}`,
+          desc: `Cek fluktuasi harga ${commodityName} langsung dari chat`,
+        },
+      ]
+    : BOT_COMMANDS;
+
+  bodyEl.innerHTML = `
+    <div class="bot-hero-box">
+      <p>
+        Tidak perlu buka browser setiap pagi. Sambungkan ke Bot Telegram PantauSembako untuk mengecek harga 5 bahan dapur dan selisih grosir langsung dari chat.
+      </p>
+      ${ctaHtml}
+    </div>
+
+    <div>
+      <h3 style="margin:0 0 8px;font-size:0.94rem;">Cara pakai (2 langkah)</h3>
+      <ol class="bot-steps">
+        <li>Klik tombol <strong>Buka di Telegram</strong> di atas, lalu tekan <strong>Start</strong> di aplikasi Telegram.</li>
+        <li>Kirim salah satu perintah di bawah ini kapan saja saat mau belanja.</li>
+      </ol>
+    </div>
+
+    <div>
+      <h3 style="margin:0 0 8px;font-size:0.94rem;">Perintah siap pakai</h3>
+      <div class="command-list">
+        ${commands
+          .map(
+            (item) => `
+              <div class="command-row">
+                <div class="command-info">
+                  <code>${item.cmd}</code>
+                  <span>${item.desc}</span>
+                </div>
+                <button type="button" class="copy-cmd-btn" data-cmd="${item.cmd}">Salin</button>
+              </div>
+            `
+          )
+          .join("")}
+      </div>
+    </div>
+  `;
+
+  bodyEl.querySelectorAll(".copy-cmd-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.cmd);
+        btn.textContent = "Tersalin";
+        setTimeout(() => {
+          btn.textContent = "Salin";
+        }, 1600);
+      } catch {
+        btn.textContent = btn.dataset.cmd;
+      }
+    });
+  });
+
+  modal.hidden = false;
+  document.body.style.overflow = "hidden";
+  document.getElementById("bot-modal-close").focus();
+}
+
+function closeBotModal() {
+  const modal = document.getElementById("bot-modal");
   modal.hidden = true;
   document.body.style.overflow = "";
   if (state.lastFocusedEl) {
@@ -701,6 +809,7 @@ async function initDashboard() {
 
     state.commodities = data.commodities || [];
     state.alerts = data.alerts || [];
+    state.bot = data.bot || { username: null, url: null };
     state.updatedAt = data.updated_at;
 
     document.getElementById("updated-date").textContent = formatDateId(state.updatedAt);
@@ -720,8 +829,18 @@ document.addEventListener("DOMContentLoaded", () => {
     renderCards();
   });
 
-  document.querySelectorAll(".nav-item").forEach((btn) => {
+  document.querySelectorAll(".nav-item[data-view]").forEach((btn) => {
     btn.addEventListener("click", () => setActiveSidebar(btn.dataset.view));
+  });
+
+  document.getElementById("open-bot-modal-btn").addEventListener("click", (e) => {
+    state.lastFocusedEl = e.currentTarget;
+    openBotModal();
+  });
+
+  document.getElementById("bot-modal-close").addEventListener("click", closeBotModal);
+  document.getElementById("bot-modal").addEventListener("click", (e) => {
+    if (e.target.id === "bot-modal") closeBotModal();
   });
 
   document.getElementById("reset-filter-btn").addEventListener("click", () => {
@@ -729,7 +848,7 @@ document.addEventListener("DOMContentLoaded", () => {
     state.category = "all";
     state.search = "";
     document.getElementById("search-input").value = "";
-    document.querySelectorAll(".nav-item").forEach((btn) => {
+    document.querySelectorAll(".nav-item[data-view]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.view === "all");
     });
     renderCategories();
@@ -741,8 +860,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target.id === "detail-modal") closeModal();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !document.getElementById("detail-modal").hidden) {
-      closeModal();
+    if (e.key === "Escape") {
+      if (!document.getElementById("bot-modal").hidden) closeBotModal();
+      else if (!document.getElementById("detail-modal").hidden) closeModal();
     }
   });
 
