@@ -48,10 +48,10 @@ def run_daily_pipeline() -> bool:
     # 3. Load (idempotent upsert into PostgreSQL)
     loaded = upsert_daily_prices(records)
 
-    # 4. Evaluate alert rules (with 3-day cooldown)
+    # 4. Evaluate alert rules (with 3-day cooldown per province)
     new_alerts = evaluate_and_save_alerts()
     for alert in new_alerts:
-        logger.warning("Alert: %s", alert["message"])
+        logger.warning("Alert [%s]: %s", alert["province_name"], alert["message"])
 
     # 5. Send Telegram notification if new alerts exist and bot is configured
     notified = False

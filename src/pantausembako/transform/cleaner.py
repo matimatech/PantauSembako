@@ -5,12 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from pantausembako.ingestion.config import RAW_DATA_DIR
-
-# Canonical BPS province code mapping (PIHPS ProvID -> BPS code)
-PIHPS_PROVINCE_TO_BPS: dict[int, str] = {
-    26: "73",  # Sulawesi Selatan
-}
+from pantausembako.ingestion.config import PIHPS_PROVINCE_TO_BPS, RAW_DATA_DIR
 
 # Scenario 1 MVP commodities mapped across both official sources
 PIHPS_TO_SLUG: dict[str, str] = {
@@ -54,7 +49,10 @@ def clean_pihps_file(file_path: Path) -> list[dict[str, Any]]:
     meta = raw.get("metadata", {})
     market_type = str(meta.get("market_type", "unknown"))
     raw_prov = meta.get("province_code")
-    province_code = PIHPS_PROVINCE_TO_BPS.get(raw_prov, str(raw_prov))
+    if isinstance(raw_prov, int):
+        province_code = PIHPS_PROVINCE_TO_BPS.get(raw_prov, str(raw_prov))
+    else:
+        province_code = str(raw_prov)
 
     records: list[dict[str, Any]] = []
     for row in raw.get("payload", {}).get("data", []):
@@ -135,15 +133,22 @@ def clean_raw_dir(
 
 if __name__ == "__main__":
     rows = clean_raw_dir()
+    by_province: dict[str, int] = {}
     by_source: dict[str, int] = {}
     null_prices = 0
     for row in rows:
+        prov = row["province_code"]
+        by_province[prov] = by_province.get(prov, 0) + 1
         key = f"{row['source']}:{row['market_type']}"
         by_source[key] = by_source.get(key, 0) + 1
         if row["price_idr"] is None:
             null_prices += 1
 
     print(f"Total cleaned records: {len(rows)} (NULL prices: {null_prices})")
+    print("By province:")
+    for prov, count in sorted(by_province.items()):
+        print(f"  - {prov}: {count} rows")
+    print("By source:")
     for key, count in sorted(by_source.items()):
         print(f"  - {key}: {count} rows")
     print("\nSample records:")
