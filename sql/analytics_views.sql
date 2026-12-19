@@ -1,7 +1,8 @@
--- Alert history table (supports 3-day cooldown per commodity, market, and rule)
+-- Alert history table (supports 3-day cooldown per province, commodity, market, and rule)
 CREATE TABLE IF NOT EXISTS price_alerts (
     id SERIAL PRIMARY KEY,
     alert_date DATE NOT NULL,
+    province_code TEXT NOT NULL DEFAULT '73',
     commodity_id INTEGER NOT NULL REFERENCES commodities(id),
     source TEXT NOT NULL,
     market_type TEXT NOT NULL,
@@ -13,6 +14,7 @@ CREATE TABLE IF NOT EXISTS price_alerts (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_price_alerts_daily UNIQUE (
         alert_date,
+        province_code,
         commodity_id,
         source,
         market_type,
@@ -20,8 +22,34 @@ CREATE TABLE IF NOT EXISTS price_alerts (
     )
 );
 
+-- Safe idempotent migration for existing single-province databases
+ALTER TABLE price_alerts
+    ADD COLUMN IF NOT EXISTS province_code TEXT NOT NULL DEFAULT '73';
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'uq_price_alerts_daily'
+          AND conrelid = 'price_alerts'::regclass
+          AND array_length(conkey, 1) = 5
+    ) THEN
+        ALTER TABLE price_alerts DROP CONSTRAINT uq_price_alerts_daily;
+        ALTER TABLE price_alerts ADD CONSTRAINT uq_price_alerts_daily UNIQUE (
+            alert_date,
+            province_code,
+            commodity_id,
+            source,
+            market_type,
+            rule_code
+        );
+    END IF;
+END $$;
+
+DROP INDEX IF EXISTS idx_price_alerts_cooldown;
 CREATE INDEX IF NOT EXISTS idx_price_alerts_cooldown
-    ON price_alerts (commodity_id, source, market_type, rule_code, alert_date DESC);
+    ON price_alerts (province_code, commodity_id, source, market_type, rule_code, alert_date DESC);
 
 -- Daily price metrics using SQL window functions (excludes current day from baselines)
 CREATE OR REPLACE VIEW v_daily_price_metrics AS
@@ -78,13 +106,19 @@ SELECT
     (history_days >= 5 AND price_idr > max_30d_prev) AS is_30d_high
 FROM windowed;
 
--- Latest cross-market & cross-source comparison per commodity (for UMKM dashboard & briefs)
-CREATE OR REPLACE VIEW v_latest_market_summary AS
-WITH latest_date AS (
-    SELECT MAX(price_date) AS max_date FROM daily_prices
+-- Latest cross-market & cross-source comparison per province and commodity
+DROP VIEW IF EXISTS v_latest_market_summary;
+CREATE VIEW v_latest_market_summary AS
+WITH latest_date_per_province AS (
+    SELECT province_code, MAX(price_date) AS max_date
+    FROM daily_prices
+    WHERE price_idr IS NOT NULL
+    GROUP BY province_code
 ),
 pivoted AS (
     SELECT
+        m.province_code,
+        COALESCE(p.name, m.province_code) AS province_name,
         m.price_date,
         m.commodity_slug,
         m.commodity_name,
@@ -95,10 +129,15 @@ pivoted AS (
         MAX(m.pct_vs_ma7) FILTER (WHERE m.source = 'pihps' AND m.market_type = 'traditional_market') AS pihps_retail_pct_ma7,
         MAX(m.pct_vs_ma7) FILTER (WHERE m.source = 'sp2kp' AND m.market_type = 'retail_province') AS sp2kp_retail_pct_ma7
     FROM v_daily_price_metrics m
-    JOIN latest_date ld ON m.price_date = ld.max_date
-    GROUP BY m.price_date, m.commodity_slug, m.commodity_name, m.unit
+    JOIN latest_date_per_province ld
+        ON m.province_code = ld.province_code
+        AND m.price_date = ld.max_date
+    LEFT JOIN provinces p ON p.code = m.province_code
+    GROUP BY m.province_code, p.name, m.price_date, m.commodity_slug, m.commodity_name, m.unit
 )
 SELECT
+    province_code,
+    province_name,
     price_date,
     commodity_slug,
     commodity_name,
@@ -112,4 +151,4 @@ SELECT
     pihps_retail_pct_ma7,
     sp2kp_retail_pct_ma7
 FROM pivoted
-ORDER BY commodity_name;
+ORDER BY province_code, commodity_name;
