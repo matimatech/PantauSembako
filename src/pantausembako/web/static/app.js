@@ -1,4 +1,8 @@
+const PROVINCE_STORAGE_KEY = "pantausembako_province";
+
 const state = {
+  province: { code: "73", slug: "sulsel", name: "Sulawesi Selatan" },
+  provinces: [],
   commodities: [],
   alerts: [],
   bot: { username: null, url: null },
@@ -9,12 +13,14 @@ const state = {
   lastFocusedEl: null,
 };
 
-const BOT_COMMANDS = [
-  { cmd: "/harga", desc: "Lihat daftar harga 5 bahan dapur hari ini" },
-  { cmd: "/hemat", desc: "Urutan bahan paling hemat kalau beli di pedagang besar" },
-  { cmd: "/peringatan", desc: "Cek bahan apa saja yang sedang naik tajam" },
-  { cmd: "/cek cabai", desc: "Rincian fluktuasi 1 bahan (bisa ganti bawang, telur, beras, minyak)" },
-];
+const PROVINCE_BOT_ALIASES = {
+  "73": "sulsel",
+  "31": "dki",
+  "32": "jabar",
+  "33": "jateng",
+  "35": "jatim",
+  "12": "sumut",
+};
 
 const STATUS_META = {
   spike: { label: "Naik tajam", className: "status-spike", cardClass: "is-spike" },
@@ -584,16 +590,18 @@ async function openCommodityModal(slug) {
   bodyEl.innerHTML = `<div class="state-box">Mengambil riwayat harga harian...</div>`;
 
   try {
-    const res = await fetch(`/api/commodities/${encodeURIComponent(slug)}`);
+    const provParam = encodeURIComponent(state.province.code);
+    const res = await fetch(`/api/commodities/${encodeURIComponent(slug)}?province=${provParam}`);
     if (!res.ok) throw new Error("Gagal memuat detail.");
     const data = await res.json();
     const { commodity, period_stats: stats, history, recent_alerts: alerts } = data;
+    const provName = (data.province && data.province.name) || state.province.name;
     const meta = STATUS_META[commodity.status] || STATUS_META.stable;
 
     titleEl.textContent = commodity.name;
     badgeEl.textContent = meta.label;
     badgeEl.className = `status-pill ${meta.className}`;
-    subtitleEl.textContent = `Satuan per ${commodity.unit}, data terakhir ${formatDateId(data.updated_at)}`;
+    subtitleEl.textContent = `${provName} · Satuan per ${commodity.unit}, data terakhir ${formatDateId(data.updated_at)}`;
 
     const description = buildPlainDescription(commodity, stats);
     const savingsText =
@@ -662,7 +670,7 @@ async function openCommodityModal(slug) {
             <strong>${formatRupiah(commodity.wholesale_price_idr)}/${commodity.unit}</strong>
           </div>
           <div class="market-compare-row">
-            <span>Rata-rata Provinsi Sulsel (Kemendag)</span>
+            <span>Rata-rata Provinsi ${provName} (Kemendag)</span>
             <strong>${formatRupiah(commodity.sp2kp_price_idr)}/${commodity.unit}</strong>
           </div>
         </div>
@@ -717,15 +725,28 @@ function openBotModal(commodityName = null) {
       </div>
     `;
 
-  const commands = commodityName
-    ? [
-        ...BOT_COMMANDS.slice(0, 3),
-        {
-          cmd: `/cek ${commodityName.split(" ")[0].toLowerCase()}`,
-          desc: `Cek fluktuasi harga ${commodityName} langsung dari chat`,
-        },
-      ]
-    : BOT_COMMANDS;
+  const alias = PROVINCE_BOT_ALIASES[state.province.code] || state.province.slug;
+  const provSuffix = state.province.code === "73" ? "" : ` ${alias}`;
+  const sampleKeyword = commodityName ? commodityName.split(" ")[0].toLowerCase() : "cabai";
+
+  const commands = [
+    { cmd: "/provinsi", desc: "Lihat daftar 6 provinsi aktif dan singkatan daerahnya" },
+    { cmd: `/harga${provSuffix}`, desc: `Harga 5 bahan dapur hari ini di ${state.province.name}` },
+    { cmd: `/hemat${provSuffix}`, desc: `Urutan hemat grosir di ${state.province.name}` },
+    {
+      cmd: `/peringatan${provSuffix}`,
+      desc:
+        state.province.code === "73"
+          ? "Lonjakan harga semua provinsi aktif (atau tambah nama daerah, misal /peringatan jatim)"
+          : `Lonjakan harga khusus ${state.province.name} (atau ketik /peringatan untuk semua provinsi)`,
+    },
+    {
+      cmd: `/cek ${sampleKeyword}${provSuffix}`,
+      desc: commodityName
+        ? `Rincian fluktuasi ${commodityName} di ${state.province.name}`
+        : `Rincian 1 bahan di ${state.province.name} (bisa ganti bawang, telur, beras, minyak)`,
+    },
+  ];
 
   bodyEl.innerHTML = `
     <div class="bot-hero-box">
@@ -799,19 +820,58 @@ function setActiveSidebar(view) {
   renderCards();
 }
 
-async function initDashboard() {
+function getInitialProvinceCode() {
+  const urlCode = new URLSearchParams(window.location.search).get("province");
+  if (urlCode) return urlCode.trim();
+  try {
+    const saved = window.localStorage.getItem(PROVINCE_STORAGE_KEY);
+    if (saved) return saved.trim();
+  } catch {
+    // Ignore storage access errors in private browsing modes
+  }
+  return "73";
+}
+
+function syncProvinceUI() {
+  const selectEl = document.getElementById("province-select");
+  if (selectEl && state.provinces.length > 0) {
+    selectEl.innerHTML = state.provinces
+      .map((p) => `<option value="${p.code}">${p.name}</option>`)
+      .join("");
+    selectEl.value = state.province.code;
+  }
+
+  const regionNameEl = document.getElementById("sidebar-region-name");
+  if (regionNameEl) {
+    regionNameEl.textContent = state.province.name;
+  }
+  document.title = `PantauSembako ${state.province.name} — Pantauan Harga Bahan Dapur UMKM`;
+}
+
+async function initDashboard(requestedProvince = null) {
   const grid = document.getElementById("cards-grid");
+  const targetCode = requestedProvince || getInitialProvinceCode();
+  grid.innerHTML = `<div class="state-box">Mengambil harga terbaru dari pasar...</div>`;
 
   try {
-    const res = await fetch("/api/dashboard");
+    const res = await fetch(`/api/dashboard?province=${encodeURIComponent(targetCode)}`);
     if (!res.ok) throw new Error("Gagal memuat dashboard.");
     const data = await res.json();
 
+    state.province = data.province || state.province;
+    state.provinces = data.provinces || state.provinces;
     state.commodities = data.commodities || [];
     state.alerts = data.alerts || [];
     state.bot = data.bot || { username: null, url: null };
     state.updatedAt = data.updated_at;
 
+    try {
+      window.localStorage.setItem(PROVINCE_STORAGE_KEY, state.province.code);
+    } catch {
+      // Ignore storage access errors
+    }
+
+    syncProvinceUI();
     document.getElementById("updated-date").textContent = formatDateId(state.updatedAt);
     renderCategories();
     updateTopbarAndSidebarCounts();
@@ -824,6 +884,14 @@ async function initDashboard() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("province-select").addEventListener("change", (e) => {
+    const nextCode = e.target.value;
+    const url = new URL(window.location.href);
+    url.searchParams.set("province", nextCode);
+    window.history.replaceState({}, "", url);
+    initDashboard(nextCode);
+  });
+
   document.getElementById("search-input").addEventListener("input", (e) => {
     state.search = e.target.value;
     renderCards();
