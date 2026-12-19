@@ -7,8 +7,14 @@ from typing import Any
 from dotenv import load_dotenv
 import httpx
 
-from pantausembako.ingestion.config import ROOT_DIR
-from pantausembako.web.queries import fetch_commodity_detail, fetch_dashboard_summary
+from pantausembako.ingestion.config import DEFAULT_PROVINCE_CODE, ROOT_DIR
+from pantausembako.web.queries import (
+    PROVINCE_ALIASES,
+    fetch_active_provinces,
+    fetch_commodity_detail,
+    fetch_dashboard_summary,
+    fetch_latest_alerts,
+)
 
 logger = logging.getLogger("pantausembako.bot")
 
@@ -43,16 +49,60 @@ def _pct(value: float | None) -> str:
     return f"{sign}{value:.1f}%".replace(".", ",")
 
 
-def format_daily_prices_message(summary: dict[str, Any]) -> str:
-    """Format everyday Indonesian summary of all 5 staple food prices."""
-    updated = summary.get("updated_at") or "-"
+def _province_name(summary: dict[str, Any]) -> str:
+    province = summary.get("province") or {}
+    return str(province.get("name") or "Sulawesi Selatan")
+
+
+def _short_alias(code: str, slug: str) -> str:
+    for alias, mapped_code in PROVINCE_ALIASES.items():
+        if mapped_code == code:
+            return alias
+    return slug
+
+
+def format_provinces_message(provinces: list[dict[str, Any]]) -> str:
+    """Format list of active provinces with short aliases and command examples."""
+    if not provinces:
+        return "Belum ada provinsi aktif yang terdaftar."
+
     lines = [
-        f"Harga Bahan Dapur Sulsel ({updated})",
+        "Provinsi aktif di PantauSembako:",
+        "",
+    ]
+    for prov in provinces:
+        alias = _short_alias(prov["code"], prov["slug"])
+        default_tag = " [default]" if prov["code"] == DEFAULT_PROVINCE_CODE else ""
+        lines.append(f"- {prov['name']} ({prov['code']} / {alias}){default_tag}")
+
+    lines.extend(
+        [
+            "",
+            "Contoh pakai:",
+            "/harga jatim",
+            "/hemat jabar",
+            "/peringatan dki",
+            "/cek cabai sumut",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def format_daily_prices_message(summary: dict[str, Any]) -> str:
+    """Format everyday Indonesian summary of all 5 staple food prices for one province."""
+    prov_name = _province_name(summary)
+    updated = summary.get("updated_at") or "-"
+    commodities = summary.get("commodities", [])
+    if not commodities:
+        return f"Belum ada data harga bahan dapur untuk {prov_name}."
+
+    lines = [
+        f"Harga Bahan Dapur {prov_name} ({updated})",
         "Pasar Tradisional vs Pedagang Besar (Grosir)",
         "",
     ]
 
-    for item in summary.get("commodities", []):
+    for item in commodities:
         status = STATUS_LABELS.get(item["status"], "Stabil")
         unit = item["unit"]
         retail = _rp(item["retail_price_idr"])
@@ -62,22 +112,29 @@ def format_daily_prices_message(summary: dict[str, Any]) -> str:
         lines.append(f"  Pasar: {retail}/{unit} | Grosir: {wholesale}/{unit}")
 
     lines.append("")
-    lines.append("Ketik /hemat untuk lihat selisih grosir terbesar, atau /cek cabai untuk rincian.")
+    lines.append(
+        "Ketik /hemat [provinsi] untuk selisih grosir, /cek cabai [provinsi] untuk rincian, atau /provinsi."
+    )
     return "\n".join(lines)
 
 
 def format_savings_message(summary: dict[str, Any]) -> str:
-    """Format wholesale savings ranking for MSMEs."""
+    """Format wholesale savings ranking for MSMEs in one province."""
+    prov_name = _province_name(summary)
     updated = summary.get("updated_at") or "-"
+    commodities = summary.get("commodities", [])
+    if not commodities:
+        return f"Belum ada data harga bahan dapur untuk {prov_name}."
+
     items = [
         c
-        for c in summary.get("commodities", [])
+        for c in commodities
         if c.get("savings_idr") and c["savings_idr"] > 0
     ]
     items.sort(key=lambda c: c.get("savings_pct") or 0.0, reverse=True)
 
     lines = [
-        f"Peluang Hemat Kulakan Sulsel ({updated})",
+        f"Peluang Hemat Kulakan {prov_name} ({updated})",
         "Urutan hemat terbesar jika belanja ke Pedagang Besar:",
         "",
     ]
@@ -99,43 +156,84 @@ def format_savings_message(summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def format_alerts_message(alerts: list[dict[str, Any]]) -> str:
-    """Format active price spike / 30-day high alerts."""
+def format_alerts_message(
+    alerts: list[dict[str, Any]],
+    province_name: str | None = None,
+) -> str:
+    """Format active price spike / 30-day high alerts (single province or grouped by province)."""
+    scope_label = province_name or "Semua Provinsi Aktif"
     if not alerts:
+        if province_name:
+            return f"Kabar baik: belum ada lonjakan harga bahan pokok di {province_name} hari ini."
         return "Kabar baik: belum ada lonjakan harga bahan pokok yang perlu diwaspadai hari ini."
 
     lines = [
-        "Peringatan Harga Bahan Dapur Sulsel",
+        f"Peringatan Harga Bahan Dapur - {scope_label}",
         "Bahan berikut sedang naik cukup tinggi dibanding minggu lalu:",
         "",
     ]
-    for alert in alerts:
-        lines.append(f"- {alert['message']}")
 
-    lines.append("")
-    lines.append("Tips: cek harga Pedagang Besar (/hemat) sebelum belanja stok.")
-    return "\n".join(lines)
+    if province_name:
+        for alert in alerts:
+            lines.append(f"- {alert['message']}")
+        lines.append("")
+        lines.append(
+            "Tips: ketik /hemat <provinsi> untuk bandingkan grosir, atau /peringatan untuk lihat semua provinsi."
+        )
+    else:
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for alert in alerts:
+            group_key = alert.get("province_name") or alert.get("province_code") or "Lainnya"
+            grouped.setdefault(group_key, []).append(alert)
+
+        for prov_label, prov_alerts in grouped.items():
+            lines.append(f"[{prov_label}]")
+            for alert in prov_alerts:
+                lines.append(f"- {alert['message']}")
+            lines.append("")
+
+        lines.append(
+            "Tips: ketik /peringatan <provinsi> untuk cek 1 daerah (misal /peringatan jatim), atau /hemat <provinsi>."
+        )
+
+    return "\n".join(lines).strip()
 
 
-def format_commodity_check_message(query: str) -> str:
-    """Find a commodity by partial name/slug and format its fluctuation summary."""
+def format_commodity_check_message(
+    query: str,
+    province_code: str = DEFAULT_PROVINCE_CODE,
+) -> str:
+    """Find a commodity by partial name/slug and format its fluctuation summary for one province."""
     term = query.strip().lower()
-    summary = fetch_dashboard_summary()
+    summary = fetch_dashboard_summary(province_code=province_code)
+    prov_name = _province_name(summary)
+    commodities = summary.get("commodities", [])
+    if not commodities:
+        return f"Data harga untuk {prov_name} belum tersedia."
+
     match = next(
         (
             c
-            for c in summary["commodities"]
+            for c in commodities
             if term in c["name"].lower() or term in c["slug"].lower()
         ),
         None,
     )
     if match is None:
-        available = ", ".join(c["name"] for c in summary["commodities"])
-        return f"Bahan '{query}' belum ditemukan. Bahan yang tersedia: {available}."
+        available = ", ".join(c["name"] for c in commodities)
+        return (
+            f"Bahan '{query}' belum ditemukan di {prov_name}. "
+            f"Bahan yang tersedia: {available}. "
+            "Jika ingin cek daerah lain, lihat kode daerah di /provinsi (contoh: /cek cabai jatim)."
+        )
 
-    detail = fetch_commodity_detail(match["slug"], days=30)
+    detail = fetch_commodity_detail(
+        match["slug"],
+        days=30,
+        province_code=province_code,
+    )
     if detail is None:
-        return f"Rincian harga untuk {match['name']} belum tersedia."
+        return f"Rincian harga untuk {match['name']} di {prov_name} belum tersedia."
 
     c = detail["commodity"]
     stats = detail["period_stats"]
@@ -143,7 +241,7 @@ def format_commodity_check_message(query: str) -> str:
     status = STATUS_LABELS.get(c["status"], "Stabil")
 
     lines = [
-        f"{c['name']} ({status})",
+        f"{c['name']} - {prov_name} ({status})",
         f"Data terakhir: {detail['updated_at']}",
         "",
         f"Pasar Tradisional: {_rp(c['retail_price_idr'])}/{unit} ({_pct(c['pct_vs_ma7'])} dari minggu lalu)",
@@ -200,9 +298,11 @@ def notify_alerts(alerts: list[dict[str, Any]], dry_run: bool = False) -> bool:
 
 if __name__ == "__main__":
     summary = fetch_dashboard_summary()
-    print("=== PREVIEW /harga ===")
+    print("=== PREVIEW /provinsi ===")
+    print(format_provinces_message(fetch_active_provinces()))
+    print("\n=== PREVIEW /harga ===")
     print(format_daily_prices_message(summary))
     print("\n=== PREVIEW /hemat ===")
     print(format_savings_message(summary))
-    print("\n=== PREVIEW /peringatan ===")
-    print(format_alerts_message(summary["alerts"]))
+    print("\n=== PREVIEW /peringatan (semua provinsi aktif) ===")
+    print(format_alerts_message(fetch_latest_alerts()))
