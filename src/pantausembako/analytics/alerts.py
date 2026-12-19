@@ -20,27 +20,42 @@ MARKET_LABELS: dict[tuple[str, str], str] = {
 }
 
 LATEST_METRICS_SQL = """
+WITH latest_per_province AS (
+    SELECT province_code, MAX(price_date) AS max_date
+    FROM daily_prices
+    WHERE price_idr IS NOT NULL
+    GROUP BY province_code
+)
 SELECT
-    price_date,
-    commodity_id,
-    commodity_slug,
-    commodity_name,
-    unit,
-    source,
-    market_type,
-    price_idr,
-    ma7_prev,
-    pct_vs_ma7,
-    max_30d_prev,
-    is_30d_high
-FROM v_daily_price_metrics
-WHERE price_date = (SELECT MAX(price_date) FROM daily_prices);
+    m.price_date,
+    m.province_code,
+    COALESCE(p.name, m.province_code) AS province_name,
+    m.commodity_id,
+    m.commodity_slug,
+    m.commodity_name,
+    m.unit,
+    m.source,
+    m.market_type,
+    m.price_idr,
+    m.ma7_prev,
+    m.pct_vs_ma7,
+    m.max_30d_prev,
+    m.is_30d_high
+FROM v_daily_price_metrics m
+JOIN latest_per_province lp
+    ON m.province_code = lp.province_code
+    AND m.price_date = lp.max_date
+LEFT JOIN provinces p ON p.code = m.province_code
+WHERE (%(province_code)s::TEXT IS NULL OR m.province_code = %(province_code)s)
+  AND COALESCE(p.is_active, TRUE)
+ORDER BY m.province_code, m.commodity_name;
 """
 
 COOLDOWN_CHECK_SQL = """
 SELECT 1
 FROM price_alerts
-WHERE commodity_id = %(commodity_id)s
+WHERE province_code = %(province_code)s
+  AND commodity_id = %(commodity_id)s
   AND source = %(source)s
   AND market_type = %(market_type)s
   AND rule_code = %(rule_code)s
@@ -51,6 +66,7 @@ LIMIT 1;
 INSERT_ALERT_SQL = """
 INSERT INTO price_alerts (
     alert_date,
+    province_code,
     commodity_id,
     source,
     market_type,
@@ -62,6 +78,7 @@ INSERT INTO price_alerts (
 )
 VALUES (
     %(alert_date)s,
+    %(province_code)s,
     %(commodity_id)s,
     %(source)s,
     %(market_type)s,
@@ -71,7 +88,7 @@ VALUES (
     %(pct_change)s,
     %(message)s
 )
-ON CONFLICT (alert_date, commodity_id, source, market_type, rule_code)
+ON CONFLICT (alert_date, province_code, commodity_id, source, market_type, rule_code)
 DO NOTHING;
 """
 
@@ -91,6 +108,8 @@ def build_candidate_alerts(row: dict[str, Any]) -> list[dict[str, Any]]:
         alerts.append(
             {
                 "alert_date": row["price_date"],
+                "province_code": row["province_code"],
+                "province_name": row["province_name"],
                 "commodity_id": row["commodity_id"],
                 "source": row["source"],
                 "market_type": row["market_type"],
@@ -110,6 +129,8 @@ def build_candidate_alerts(row: dict[str, Any]) -> list[dict[str, Any]]:
         alerts.append(
             {
                 "alert_date": row["price_date"],
+                "province_code": row["province_code"],
+                "province_name": row["province_name"],
                 "commodity_id": row["commodity_id"],
                 "source": row["source"],
                 "market_type": row["market_type"],
@@ -132,10 +153,11 @@ def is_in_cooldown(
     alert: dict[str, Any],
     cooldown_days: int = COOLDOWN_DAYS,
 ) -> bool:
-    """Check if the same commodity, market, and rule already fired within cooldown_days."""
+    """Check if the same province, commodity, market, and rule already fired recently."""
     cur.execute(
         COOLDOWN_CHECK_SQL,
         {
+            "province_code": alert["province_code"],
             "commodity_id": alert["commodity_id"],
             "source": alert["source"],
             "market_type": alert["market_type"],
@@ -147,13 +169,13 @@ def is_in_cooldown(
     return cur.fetchone() is not None
 
 
-def evaluate_and_save_alerts() -> list[dict[str, Any]]:
-    """Evaluate latest daily metrics, apply 3-day cooldown, and save new alerts."""
+def evaluate_and_save_alerts(province_code: str | None = None) -> list[dict[str, Any]]:
+    """Evaluate latest daily metrics across active provinces (or one province) with 3-day cooldown."""
     created_alerts: list[dict[str, Any]] = []
 
     with psycopg.connect(get_database_url(), row_factory=dict_row) as conn:
         with conn.cursor() as cur:
-            cur.execute(LATEST_METRICS_SQL)
+            cur.execute(LATEST_METRICS_SQL, {"province_code": province_code})
             rows = cur.fetchall()
 
             for row in rows:
@@ -171,4 +193,4 @@ if __name__ == "__main__":
     new_alerts = evaluate_and_save_alerts()
     print(f"New alerts triggered: {len(new_alerts)}")
     for item in new_alerts:
-        print(f"  - {item['message']}")
+        print(f"  - [{item['province_name']}] {item['message']}")

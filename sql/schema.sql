@@ -1,3 +1,11 @@
+CREATE TABLE IF NOT EXISTS provinces (
+    code TEXT PRIMARY KEY,
+    slug TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    pihps_province_id INTEGER UNIQUE NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE
+);
+
 CREATE TABLE IF NOT EXISTS commodities (
     id SERIAL PRIMARY KEY,
     slug TEXT UNIQUE NOT NULL,
@@ -25,6 +33,22 @@ CREATE TABLE IF NOT EXISTS daily_prices (
 
 CREATE INDEX IF NOT EXISTS idx_daily_prices_commodity_date
     ON daily_prices (commodity_id, price_date DESC);
+
+CREATE INDEX IF NOT EXISTS idx_daily_prices_province_commodity_date
+    ON daily_prices (province_code, commodity_id, price_date DESC);
+
+INSERT INTO provinces (code, slug, name, pihps_province_id, is_active) VALUES
+    ('73', 'sulsel', 'Sulawesi Selatan', 26, TRUE),
+    ('31', 'dki_jakarta', 'DKI Jakarta', 13, TRUE),
+    ('32', 'jawa_barat', 'Jawa Barat', 12, TRUE),
+    ('33', 'jawa_tengah', 'Jawa Tengah', 14, TRUE),
+    ('35', 'jawa_timur', 'Jawa Timur', 16, TRUE),
+    ('12', 'sumatera_utara', 'Sumatera Utara', 2, TRUE)
+ON CONFLICT (code) DO UPDATE SET
+    slug = EXCLUDED.slug,
+    name = EXCLUDED.name,
+    pihps_province_id = EXCLUDED.pihps_province_id,
+    is_active = EXCLUDED.is_active;
 
 INSERT INTO commodities (slug, name, unit) VALUES
     ('beras_medium', 'Beras Medium', 'kg'),

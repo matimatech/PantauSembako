@@ -13,10 +13,12 @@ from fastapi.staticfiles import StaticFiles
 
 from pantausembako.bot.notifier import get_telegram_config, send_telegram_message
 from pantausembako.bot.polling import handle_command
-from pantausembako.ingestion.config import ROOT_DIR
+from pantausembako.ingestion.config import DEFAULT_PROVINCE_CODE, ROOT_DIR
 from pantausembako.web.queries import (
+    fetch_active_provinces,
     fetch_commodity_detail,
     fetch_dashboard_summary,
+    resolve_province,
 )
 
 logger = logging.getLogger("pantausembako.web")
@@ -24,8 +26,8 @@ logger = logging.getLogger("pantausembako.web")
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 app = FastAPI(
-    title="PantauSembako Sulsel",
-    description="Daily staple food price monitor for culinary MSMEs in South Sulawesi.",
+    title="PantauSembako",
+    description="Daily staple food price monitor for culinary MSMEs across major Indonesian provinces.",
 )
 
 if STATIC_DIR.exists():
@@ -47,14 +49,31 @@ def serve_index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/api/provinces")
+def get_provinces(response: Response) -> dict[str, Any]:
+    """Return all active provinces supported by the dashboard."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return {
+        "default_code": DEFAULT_PROVINCE_CODE,
+        "provinces": fetch_active_provinces(),
+    }
+
+
 @app.get("/api/dashboard")
 def get_dashboard(
     response: Response,
     days: int = Query(default=14, ge=7, le=60),
+    province: str | None = Query(default=None),
 ) -> dict[str, Any]:
     """Return latest commodity cards, sparklines, active alerts, and Telegram bot link."""
+    resolved = resolve_province(province)
+    if resolved is None:
+        raise HTTPException(status_code=404, detail="Province not found.")
     response.headers["Cache-Control"] = "no-store, max-age=0"
-    data = fetch_dashboard_summary(sparkline_days=days)
+    data = fetch_dashboard_summary(
+        sparkline_days=days,
+        province_code=resolved["code"],
+    )
     data["bot"] = get_bot_info()
     return data
 
@@ -64,9 +83,17 @@ def get_commodity_detail(
     slug: str,
     response: Response,
     days: int = Query(default=30, ge=7, le=90),
+    province: str | None = Query(default=None),
 ) -> dict[str, Any]:
     """Return daily price history and fluctuation details for one commodity."""
-    detail = fetch_commodity_detail(slug=slug, days=days)
+    resolved = resolve_province(province)
+    if resolved is None:
+        raise HTTPException(status_code=404, detail="Province not found.")
+    detail = fetch_commodity_detail(
+        slug=slug,
+        days=days,
+        province_code=resolved["code"],
+    )
     if detail is None:
         raise HTTPException(status_code=404, detail="Commodity not found.")
     response.headers["Cache-Control"] = "no-store, max-age=0"
