@@ -1,12 +1,15 @@
 """Load cleaned daily price records into PostgreSQL using idempotent upserts."""
 
 import os
-from typing import Any
-
-from dotenv import load_dotenv
+import logging
 import psycopg
 
+from typing import Any
+from dotenv import load_dotenv
+
 from pantausembako.ingestion.config import ROOT_DIR
+
+logger = logging.getLogger(__name__) 
 
 UPSERT_SQL = """
 INSERT INTO daily_prices (
@@ -56,12 +59,13 @@ def upsert_daily_prices(records: list[dict[str, Any]]) -> int:
     with psycopg.connect(get_database_url()) as conn:
         commodity_ids = fetch_commodity_ids(conn)
         params: list[dict[str, Any]] = []
-
+        skipped: dict[str, int] = {}
         for rec in records:
             slug = rec["commodity_slug"]
             commodity_id = commodity_ids.get(slug)
             if commodity_id is None:
-                raise ValueError(f"Unknown commodity slug in DB: {slug}")
+                skipped[slug] = skipped.get(slug, 0) + 1
+                continue
 
             params.append(
                 {
@@ -73,6 +77,9 @@ def upsert_daily_prices(records: list[dict[str, Any]]) -> int:
                     "price_idr": rec["price_idr"],
                 }
             )
+        if skipped:
+            logger.warning("Skipped unknown commodity slugs: %s", skipped)
+
 
         with conn.cursor() as cur:
             cur.executemany(UPSERT_SQL, params)

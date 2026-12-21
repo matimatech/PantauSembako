@@ -109,11 +109,11 @@ FROM windowed;
 -- Latest cross-market & cross-source comparison per province and commodity
 DROP VIEW IF EXISTS v_latest_market_summary;
 CREATE VIEW v_latest_market_summary AS
-WITH latest_date_per_province AS (
-    SELECT province_code, MAX(price_date) AS max_date
+WITH latest_date_per_commodity AS (
+    SELECT province_code, commodity_id, MAX(price_date) AS max_date
     FROM daily_prices
     WHERE price_idr IS NOT NULL
-    GROUP BY province_code
+    GROUP BY province_code, commodity_id
 ),
 pivoted AS (
     SELECT
@@ -129,8 +129,9 @@ pivoted AS (
         MAX(m.pct_vs_ma7) FILTER (WHERE m.source = 'pihps' AND m.market_type = 'traditional_market') AS pihps_retail_pct_ma7,
         MAX(m.pct_vs_ma7) FILTER (WHERE m.source = 'sp2kp' AND m.market_type = 'retail_province') AS sp2kp_retail_pct_ma7
     FROM v_daily_price_metrics m
-    JOIN latest_date_per_province ld
+    JOIN latest_date_per_commodity ld
         ON m.province_code = ld.province_code
+        AND m.commodity_id = ld.commodity_id
         AND m.price_date = ld.max_date
     LEFT JOIN provinces p ON p.code = m.province_code
     GROUP BY m.province_code, p.name, m.price_date, m.commodity_slug, m.commodity_name, m.unit

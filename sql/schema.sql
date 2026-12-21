@@ -55,5 +55,9 @@ INSERT INTO commodities (slug, name, unit) VALUES
     ('cabai_rawit_merah', 'Cabai Rawit Merah', 'kg'),
     ('bawang_merah', 'Bawang Merah', 'kg'),
     ('telur_ayam_ras', 'Telur Ayam Ras', 'kg'),
-    ('minyak_goreng_curah', 'Minyak Goreng Curah', 'liter')
+    ('minyak_goreng_curah', 'Minyak Goreng Curah', 'liter'),
+    ('daging_sapi', 'Daging Sapi', 'kg'),
+    ('daging_ayam_ras', 'Daging Ayam Ras', 'kg'),
+    ('bawang_putih', 'Bawang Putih', 'kg'),
+    ('gula_pasir', 'Gula Pasir', 'kg')
 ON CONFLICT (slug) DO NOTHING;

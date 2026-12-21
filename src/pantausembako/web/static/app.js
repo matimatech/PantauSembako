@@ -32,17 +32,22 @@ const STATUS_META = {
 const COMMODITY_CATEGORY = {
   cabai_rawit_merah: "bumbu",
   bawang_merah: "bumbu",
+  bawang_putih: "bumbu",
   beras_medium: "beras",
-  telur_ayam_ras: "telur",
+  telur_ayam_ras: "protein",
+  daging_sapi: "protein",
+  daging_ayam_ras: "protein",
   minyak_goreng_curah: "minyak",
+  gula_pasir: "gula",
 };
 
 const CATEGORIES = [
   { id: "all", label: "Semua", icon: "all" },
   { id: "bumbu", label: "Cabai & Bumbu", icon: "cabai_rawit_merah" },
   { id: "beras", label: "Beras", icon: "beras_medium" },
-  { id: "telur", label: "Telur", icon: "telur_ayam_ras" },
+  { id: "protein", label: "Protein", icon: "daging_sapi" },
   { id: "minyak", label: "Minyak", icon: "minyak_goreng_curah" },
+  { id: "gula", label: "Gula", icon: "gula_pasir" },
 ];
 
 const MONTHS_ID = [
@@ -107,6 +112,85 @@ function getCommoditySvg(slug) {
         <path d="M32 34C32 34 29 37.5 29 39.3C29 41 30.3 42 32 42C33.7 42 35 41 35 39.3C35 37.5 32 34 32 34Z" fill="#E3970D"/>
       </svg>
     `,
+     daging_sapi: `
+      <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <circle cx="32" cy="32" r="28" fill="#FBEFEA"/>
+        <g transform="translate(8 8)">
+<g transform="translate(24 24) scale(1.12) rotate(-8) translate(-24 -24)">
+    <!-- steak slab -->
+    <path fill="#B3402E" d="M12.2 14.8C16.2 8.9 26.2 7.3 33.2 10.8c6 3 7.7 9 4.9 15.1-2.9 6.3-10.4 9.9-17.7 8.5C13.2 33 8.7 27.7 9.6 20.9c.4-2.4 1.3-4.5 2.6-6.1Z"/>
+    <!-- fat crescent along one edge -->
+    <path fill="none" stroke="#F6D7C3" stroke-linecap="round" stroke-width="3.4" d="M34.3 14.2c2.9 3.6 3.3 8.4.9 12.7"/>
+    <path fill="none" stroke="#F6D7C3" stroke-linecap="round" stroke-width="3" d="M14.2 29.6c2 1.6 4.6 2.5 7.3 2.6"/>
+    <!-- marbling -->
+    <path fill="none" stroke="#F6D7C3" stroke-linecap="round" stroke-width="2.4" d="M17.6 18.6c1.4-1.7 3.6-2.6 5.8-2.4"/>
+    <path fill="none" stroke="#F6D7C3" stroke-linecap="round" stroke-width="2.4" d="M19.8 25.8c1.9.4 4-.2 5.4-1.6"/>
+    <circle cx="28.6" cy="19.4" r="1.5" fill="#F6D7C3"/>
+    <!-- highlight -->
+    <path fill="none" stroke="#F0A08E" stroke-linecap="round" stroke-width="2.6" d="M15.4 13.6c1.6-1.7 3.8-2.7 6.1-3"/>
+  </g>
+        </g>
+      </svg>`,
+    daging_ayam_ras: `
+      <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <circle cx="32" cy="32" r="28" fill="#FDF1E9"/>
+        <g transform="translate(8 8)">
+<!-- bone (drawn first, meat overlaps its top end) -->
+  <path fill="none" stroke="#C9A582" stroke-linecap="round" stroke-width="8" d="M25 25.5 14.6 35.2"/>
+  <path fill="none" stroke="#FFE9C9" stroke-linecap="round" stroke-width="5.2" d="M25 25.5 14.6 35.2"/>
+  <circle cx="12.4" cy="34.1" r="4.2" fill="#FFE9C9" stroke="#C9A582" stroke-width="2"/>
+  <circle cx="15.7" cy="37.9" r="4.2" fill="#FFE9C9" stroke="#C9A582" stroke-width="2"/>
+  <!-- drumstick meat: chunky teardrop tapering toward the bone -->
+  <path fill="#E88B6D" d="M34 6.8c5.6 2.4 8.2 8.8 6.3 15.2-2 6.9-8.2 11-14.4 9.7-5.7-1.2-9.2-6.2-8.3-12 .9-6.3 5-11.6 10-13.2 2.2-.7 4.5-.6 6.4.3Z"/>
+  <!-- shade curve -->
+  <path fill="none" stroke="#C05F3C" stroke-linecap="round" stroke-width="2.6" d="M36.4 24.6c-1.9 3-5 4.8-8.5 4.9"/>
+  <!-- highlight -->
+  <path fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-width="2.8" d="M24.6 12.2c1.8-1.7 4.2-2.6 6.6-2.5" opacity=".9"/>
+        </g>
+      </svg>`,
+    bawang_putih: `
+      <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <circle cx="32" cy="32" r="28" fill="#F3EEE3"/>
+        <g transform="translate(8 8)">
+<g transform="translate(24 24) scale(1.14) translate(-24 -24)">
+    <!-- dry stem -->
+    <path fill="#C9B48E" d="M22.7 12.6 23.6 6.2c.1-.8 1.2-1.1 1.8-.5l2 2.2c.4.4.4 1.1 0 1.6l-2.2 3.1h-2.5Z"/>
+    <!-- bulb -->
+    <path fill="#F1DFBB" stroke="#B7A27E" stroke-linejoin="round" stroke-width="2.1" d="M24 11.8c5.8 3.2 11 8.7 11.5 15.6.5 7-4.3 12-11.5 12S12 34.4 12.5 27.4c.5-6.9 5.7-12.4 11.5-15.6Z"/>
+    <!-- clove segment curves -->
+    <path fill="none" stroke="#C3A878" stroke-linecap="round" stroke-width="1.9" d="M18.6 16.4c-2.6 5.4-3 12.8-1.2 19.4"/>
+    <path fill="none" stroke="#C3A878" stroke-linecap="round" stroke-width="1.9" d="M29.4 16.4c2.6 5.4 3 12.8 1.2 19.4"/>
+    <!-- highlight -->
+    <path fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-width="2.7" d="M17.4 21.8c.5-2.2 1.7-4.1 3.4-5.6"/>
+  </g>
+        </g>
+      </svg>`,
+    gula_pasir: `
+      <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <circle cx="32" cy="32" r="28" fill="#FBF4E2"/>
+        <g transform="translate(8 8)">
+<g transform="translate(24 24) scale(1.1) translate(-24 -24)">
+    <!-- tied top of the sack: two floppy tails + knot -->
+    <path fill="#C79A63" d="M22.8 11.4C19.6 10.4 17.2 7.8 17.4 5.2c2.6-.4 5.2 1.2 6.6 3.8l-1.2 2.4Z"/>
+    <path fill="#C79A63" d="M25.2 11.4c3.2-1 5.6-3.6 5.4-6.2-2.6-.4-5.2 1.2-6.6 3.8l1.2 2.4Z"/>
+    <circle cx="24" cy="11.6" r="3.1" fill="#B98A52"/>
+    <!-- sack body -->
+    <path fill="#D9B380" d="M16.2 14.6h15.6c3.2 5.2 4.9 11 4.5 17.2-.4 5.9-4.7 9.8-12.3 9.8S12.1 37.7 11.7 31.8c-.4-6.2 1.3-12 4.5-17.2Z"/>
+    <!-- tie band -->
+    <path fill="#B98A52" d="M15.2 14.6h17.6l1.2 4.2c.2.9-.4 1.8-1.4 1.8H15.4c-1 0-1.6-.9-1.4-1.8l1.2-4.2Z"/>
+    <!-- side shade -->
+    <path fill="none" stroke="#B98A52" stroke-linecap="round" stroke-width="2.4" d="M33.2 26.8c.3 3.5-.5 6.8-2.3 9.4"/>
+    <!-- white label -->
+    <circle cx="24" cy="31.2" r="6.7" fill="#FFF7E8"/>
+    <!-- sugar mound + sparkle on the label -->
+    <path fill="#F2D492" d="M19.2 33.8c.9-3.6 4.7-5.4 4.8-5.4.1 0 3.9 1.8 4.8 5.4Z"/>
+    <path fill="#E8A93D" d="M24 25.1l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9.9-2.4Z"/>
+    <!-- highlight -->
+    <path fill="none" stroke="#F2DDB4" stroke-linecap="round" stroke-width="2.6" d="M15.8 26c-.3 2.9.2 5.8 1.4 8.4"/>
+  </g>
+        </g>
+      </svg>`,
+
   };
   return icons[slug] || icons.all;
 }
