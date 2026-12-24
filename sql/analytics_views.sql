@@ -109,46 +109,78 @@ FROM windowed;
 -- Latest cross-market & cross-source comparison per province and commodity
 DROP VIEW IF EXISTS v_latest_market_summary;
 CREATE VIEW v_latest_market_summary AS
-WITH latest_date_per_commodity AS (
-    SELECT province_code, commodity_id, MAX(price_date) AS max_date
+WITH latest_per_series AS (
+    SELECT
+        province_code,
+        commodity_id,
+        source,
+        market_type,
+        MAX(price_date) AS max_date
     FROM daily_prices
     WHERE price_idr IS NOT NULL
-    GROUP BY province_code, commodity_id
+    GROUP BY province_code, commodity_id, source, market_type
+),
+latest_metrics AS (
+    SELECT m.*
+    FROM v_daily_price_metrics m
+    JOIN latest_per_series latest
+        ON latest.province_code = m.province_code
+        AND latest.commodity_id = m.commodity_id
+        AND latest.source = m.source
+        AND latest.market_type = m.market_type
+        AND latest.max_date = m.price_date
 ),
 pivoted AS (
     SELECT
         m.province_code,
         COALESCE(p.name, m.province_code) AS province_name,
-        m.price_date,
         m.commodity_slug,
         m.commodity_name,
         m.unit,
         MAX(m.price_idr) FILTER (WHERE m.source = 'pihps' AND m.market_type = 'big_market') AS pihps_wholesale_idr,
+        MAX(m.price_date) FILTER (WHERE m.source = 'pihps' AND m.market_type = 'big_market') AS pihps_wholesale_date,
         MAX(m.price_idr) FILTER (WHERE m.source = 'pihps' AND m.market_type = 'traditional_market') AS pihps_retail_idr,
+        MAX(m.price_date) FILTER (WHERE m.source = 'pihps' AND m.market_type = 'traditional_market') AS pihps_retail_date,
+
         MAX(m.price_idr) FILTER (WHERE m.source = 'sp2kp' AND m.market_type = 'retail_province') AS sp2kp_retail_idr,
+        MAX(m.price_date) FILTER (WHERE m.source = 'sp2kp' AND m.market_type = 'retail_province') AS sp2kp_retail_date,
+
         MAX(m.pct_vs_ma7) FILTER (WHERE m.source = 'pihps' AND m.market_type = 'traditional_market') AS pihps_retail_pct_ma7,
+
         MAX(m.pct_vs_ma7) FILTER (WHERE m.source = 'sp2kp' AND m.market_type = 'retail_province') AS sp2kp_retail_pct_ma7
-    FROM v_daily_price_metrics m
-    JOIN latest_date_per_commodity ld
-        ON m.province_code = ld.province_code
-        AND m.commodity_id = ld.commodity_id
-        AND m.price_date = ld.max_date
+    FROM latest_metrics m
     LEFT JOIN provinces p ON p.code = m.province_code
-    GROUP BY m.province_code, p.name, m.price_date, m.commodity_slug, m.commodity_name, m.unit
+    GROUP BY m.province_code, p.name, m.commodity_slug, m.commodity_name, m.unit
 )
 SELECT
     province_code,
     province_name,
-    price_date,
+    COALESCE(pihps_retail_date, sp2kp_retail_date, pihps_wholesale_date) AS price_date,
     commodity_slug,
     commodity_name,
     unit,
     pihps_wholesale_idr,
+    pihps_wholesale_date,
     pihps_retail_idr,
+    pihps_retail_date,
     sp2kp_retail_idr,
-    (pihps_retail_idr - pihps_wholesale_idr) AS wholesale_retail_spread_idr,
-    ROUND(((pihps_retail_idr - pihps_wholesale_idr)::NUMERIC / NULLIF(pihps_wholesale_idr, 0)) * 100, 2) AS wholesale_retail_spread_pct,
-    (pihps_retail_idr - sp2kp_retail_idr) AS cross_source_gap_idr,
+    sp2kp_retail_date,
+    CASE
+        WHEN pihps_retail_date = pihps_wholesale_date
+        THEN pihps_retail_idr - pihps_wholesale_idr
+    END AS wholesale_retail_spread_idr,
+    CASE
+        WHEN pihps_retail_date = pihps_wholesale_date
+        THEN ROUND(
+            ((pihps_retail_idr - pihps_wholesale_idr)::NUMERIC
+                / NULLIF(pihps_wholesale_idr, 0)) * 100,
+            2
+        )
+    END AS wholesale_retail_spread_pct,
+    CASE
+        WHEN pihps_retail_date = sp2kp_retail_date
+        THEN pihps_retail_idr - sp2kp_retail_idr
+    END AS cross_source_gap_idr,
     pihps_retail_pct_ma7,
     sp2kp_retail_pct_ma7
 FROM pivoted

@@ -217,6 +217,24 @@ function formatDateId(isoDate, withYear = true) {
   return withYear ? `${label} ${y}` : label;
 }
 
+function isTodayId(isoDate) {
+  if (!isoDate) return false;
+  const now = new Date();
+  const today = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
+  return isoDate === today;
+}
+
+function formatDataDateLabel(isoDate) {
+  if (!isoDate) return "Tanggal data belum tersedia";
+  return isTodayId(isoDate)
+    ? "Data hari ini"
+    : `Data terakhir ${formatDateId(isoDate, false)}`;
+}
+
 function formatPct(pct) {
   if (pct === null || pct === undefined) return "0%";
   const sign = pct > 0 ? "+" : "";
@@ -224,10 +242,10 @@ function formatPct(pct) {
 }
 
 function formatDailyDelta(diff) {
-  if (diff === null || diff === undefined) return "Pembanding kemarin belum ada";
-  if (diff > 0) return `Naik ${formatRupiah(diff)} dari kemarin`;
-  if (diff < 0) return `Turun ${formatRupiah(Math.abs(diff))} dari kemarin`;
-  return "Sama seperti kemarin";
+  if (diff === null || diff === undefined) return "Data pembanding belum ada";
+  if (diff > 0) return `Naik ${formatRupiah(diff)} dari data sebelumnya`;
+  if (diff < 0) return `Turun ${formatRupiah(Math.abs(diff))} dari data sebelumnya`;
+  return "Sama seperti data sebelumnya";
 }
 
 function formatWeeklyText(pctMa7) {
@@ -243,7 +261,11 @@ function buildPlainDescription(commodity, periodStats) {
   const unit = commodity.unit;
   const weekly = formatWeeklyText(commodity.pct_vs_ma7);
 
-  let text = `Harga ${commodity.name} di pasar tradisional hari ini ${retail}/${unit}, ${weekly}. `;
+  const dateLabel = commodity.retail_price_date
+  ? `per ${formatDateId(commodity.retail_price_date)}`
+  : "terakhir tersedia";
+
+  let text = `Harga ${commodity.name} di pasar tradisional ${dateLabel} ${retail}/${unit}, ${weekly}. `;
 
   if (commodity.is_30d_high && commodity.pct_vs_ma7 >= 5) {
     text += "Harga ini termasuk yang tertinggi dalam sebulan terakhir, jadi sebaiknya siapkan anggaran belanja lebih atau atur stok. ";
@@ -382,7 +404,7 @@ function renderCards() {
   const resetBtn = document.getElementById("reset-filter-btn");
 
   const headings = {
-    all: "Harga Bahan Hari Ini",
+    all: "Harga Bahan Terakhir Tersedia",
     rising: "Bahan yang Sedang Naik",
     savings: "Urutan Hemat Belanja Grosir",
     stable: "Bahan dengan Harga Stabil",
@@ -404,6 +426,11 @@ function renderCards() {
       const pctClass =
         item.pct_vs_ma7 >= 4 ? "is-up" : item.pct_vs_ma7 <= -1 ? "is-down" : "";
       const weeklyTag = `${formatPct(item.pct_vs_ma7)} /7h`;
+      const wholesaleDateLabel =
+        item.wholesale_price_date &&
+        item.wholesale_price_date !== item.retail_price_date
+          ? ` (${formatDateId(item.wholesale_price_date, false)})`
+          : "";
 
       return `
         <button
@@ -420,7 +447,7 @@ function renderCards() {
           <div class="card-art">${getCommoditySvg(item.slug)}</div>
 
           <h3 class="product-title">${item.name}</h3>
-          <p class="product-sub">${formatDailyDelta(item.diff_prev_day_idr)}</p>
+          <p class="product-sub">${formatDailyDelta(item.diff_prev_day_idr)} · ${formatDataDateLabel(item.retail_price_date || item.price_date)}</p>
 
           <div class="card-sparkline">
             <span class="spark-label">Tren ${item.sparkline.length} hari</span>
@@ -430,7 +457,7 @@ function renderCards() {
           <div class="card-bottom">
             <div class="price-col tabular">
               <span class="price-now">${formatRupiah(item.retail_price_idr)}<span class="price-unit">/${item.unit}</span></span>
-              <span class="price-wholesale">Grosir ${formatShortRupiah(item.wholesale_price_idr)}</span>
+              <span class="price-wholesale">Grosir ${formatShortRupiah(item.wholesale_price_idr)}${wholesaleDateLabel}</span>
             </div>
             <span class="circle-action" aria-hidden="true">&rarr;</span>
           </div>
@@ -685,14 +712,20 @@ async function openCommodityModal(slug) {
     titleEl.textContent = commodity.name;
     badgeEl.textContent = meta.label;
     badgeEl.className = `status-pill ${meta.className}`;
-    subtitleEl.textContent = `${provName} · Satuan per ${commodity.unit}, data terakhir ${formatDateId(data.updated_at)}`;
+    subtitleEl.textContent = `${provName} · Satuan per ${commodity.unit} · ${formatDataDateLabel(commodity.retail_price_date || commodity.price_date)}`;
 
     const description = buildPlainDescription(commodity, stats);
+
     const savingsText =
       commodity.savings_idr > 0
         ? `${formatRupiah(commodity.savings_idr)}/${commodity.unit}`
-        : "Sama";
-
+        : commodity.savings_idr === 0
+          ? "Sama"
+          : commodity.savings_idr < 0
+            ? `Grosir lebih mahal ${formatRupiah(Math.abs(commodity.savings_idr))}/${commodity.unit}`
+            : commodity.wholesale_price_date !== commodity.retail_price_date
+              ? "Tanggal beda"
+              : "Belum tersedia";
     const alertsHtml =
       alerts && alerts.length > 0
         ? `
@@ -743,18 +776,18 @@ async function openCommodityModal(slug) {
       </section>
 
       <div>
-        <h3 style="margin:0 0 8px;font-size:0.94rem;">Perbandingan harga hari ini</h3>
+        <h3 style="margin:0 0 8px;font-size:0.94rem;">Perbandingan harga terakhir tersedia</h3>
         <div class="market-compare-list tabular">
           <div class="market-compare-row">
-            <span>Pasar Tradisional (PIHPS)</span>
+            <span>Pasar Tradisional (PIHPS · ${formatDateId(commodity.retail_price_date, false)})</span>
             <strong>${formatRupiah(commodity.retail_price_idr)}/${commodity.unit}</strong>
           </div>
           <div class="market-compare-row">
-            <span>Pedagang Besar / Grosir (PIHPS)</span>
+            <span>Pedagang Besar / Grosir (PIHPS · ${formatDateId(commodity.wholesale_price_date, false)})</span>
             <strong>${formatRupiah(commodity.wholesale_price_idr)}/${commodity.unit}</strong>
           </div>
           <div class="market-compare-row">
-            <span>Rata-rata Provinsi ${provName} (Kemendag)</span>
+            <span>Rata-rata Provinsi ${provName} (Kemendag · ${formatDateId(commodity.sp2kp_price_date, false)})</span>
             <strong>${formatRupiah(commodity.sp2kp_price_idr)}/${commodity.unit}</strong>
           </div>
         </div>
