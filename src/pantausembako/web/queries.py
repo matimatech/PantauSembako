@@ -42,8 +42,11 @@ SELECT
     s.commodity_name,
     s.unit,
     s.pihps_wholesale_idr,
+    s.pihps_wholesale_date,
     s.pihps_retail_idr,
+    s.pihps_retail_date,
     s.sp2kp_retail_idr,
+    s.sp2kp_retail_date,
     s.wholesale_retail_spread_idr,
     s.wholesale_retail_spread_pct,
     s.pihps_retail_pct_ma7,
@@ -55,7 +58,7 @@ SELECT
 FROM v_latest_market_summary s
 LEFT JOIN v_daily_price_metrics m
     ON m.province_code = s.province_code
-    AND m.price_date = s.price_date
+    AND m.price_date = s.pihps_retail_date
     AND m.commodity_slug = s.commodity_slug
     AND m.source = 'pihps'
     AND m.market_type = 'traditional_market'
@@ -64,17 +67,25 @@ ORDER BY s.commodity_name;
 """
 
 SPARKLINE_SQL = """
-SELECT commodity_slug, price_date, price_idr
-FROM v_daily_price_metrics
-WHERE province_code = %s
-  AND source = 'pihps'
-  AND market_type = 'traditional_market'
-  AND price_date >= (
-      SELECT MAX(price_date)
-      FROM daily_prices
-      WHERE province_code = %s AND price_idr IS NOT NULL
-  ) - (%s - 1)
-ORDER BY commodity_slug, price_date;
+WITH latest_per_commodity AS (
+    SELECT commodity_slug, MAX(price_date) AS max_date
+    FROM v_daily_price_metrics
+    WHERE province_code = %s
+      AND source = 'pihps'
+      AND market_type = 'traditional_market'
+      AND price_idr IS NOT NULL
+    GROUP BY commodity_slug
+)
+
+SELECT m.commodity_slug, m.price_date, m.price_idr
+FROM v_daily_price_metrics m
+JOIN latest_per_commodity latest
+    ON latest.commodity_slug = m.commodity_slug
+   AND m.price_date >= latest.max_date - (%s - 1)
+WHERE m.province_code = %s
+  AND m.source = 'pihps'
+  AND m.market_type = 'traditional_market'
+ORDER BY m.commodity_slug, m.price_date;
 """
 
 LATEST_ALERTS_SQL = """
@@ -113,9 +124,12 @@ FROM v_daily_price_metrics
 WHERE province_code = %s
   AND commodity_slug = %s
   AND price_date >= (
-      SELECT MAX(price_date)
-      FROM daily_prices
-      WHERE province_code = %s AND price_idr IS NOT NULL
+      SELECT MAX(dp.price_date)
+      FROM daily_prices dp
+      JOIN commodities c ON c.id = dp.commodity_id
+      WHERE dp.province_code = %s
+        AND c.slug = %s
+        AND dp.price_idr IS NOT NULL
   ) - (%s - 1)
 ORDER BY price_date;
 """
@@ -246,7 +260,7 @@ def fetch_dashboard_summary(
             cur.execute(SUMMARY_SQL, (province_code,))
             summary_rows = cur.fetchall()
 
-            cur.execute(SPARKLINE_SQL, (province_code, province_code, sparkline_days))
+            cur.execute(SPARKLINE_SQL, (province_code, sparkline_days, province_code))
             sparkline_rows = cur.fetchall()
 
             cur.execute(LATEST_ALERTS_SQL, (province_code, province_code))
@@ -286,7 +300,9 @@ def fetch_dashboard_summary(
     updated_at: str | None = None
 
     for row in summary_rows:
-        updated_at = updated_at or _to_iso(row["price_date"])
+        row_date = _to_iso(row["price_date"])
+        if row_date is not None and (updated_at is None or row_date > updated_at):
+            updated_at = row_date
         retail = row["pihps_retail_idr"]
         prev_day = row["prev_day_price"]
         pct_ma7 = _to_float(row["pihps_retail_pct_ma7"])
@@ -298,6 +314,10 @@ def fetch_dashboard_summary(
                 "slug": row["commodity_slug"],
                 "name": row["commodity_name"],
                 "unit": row["unit"],
+                "price_date": _to_iso(row["price_date"]),
+                "retail_price_date": _to_iso(row["pihps_retail_date"]),
+                "wholesale_price_date": _to_iso(row["pihps_wholesale_date"]),
+                "sp2kp_price_date": _to_iso(row["sp2kp_retail_date"]),
                 "status": status,
                 "is_30d_high": is_30d_high,
                 "retail_price_idr": retail,
@@ -347,7 +367,7 @@ def fetch_commodity_detail(
         with conn.cursor() as cur:
             cur.execute(
                 COMMODITY_HISTORY_SQL,
-                (province_code, slug, province_code, days),
+                (province_code, slug, province_code, slug, days),
             )
             history_rows = cur.fetchall()
 

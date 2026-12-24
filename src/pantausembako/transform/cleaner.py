@@ -14,6 +14,10 @@ PIHPS_TO_SLUG: dict[str, str] = {
     "Bawang Merah Ukuran Sedang": "bawang_merah",
     "Telur Ayam Ras Segar": "telur_ayam_ras",
     "Minyak Goreng Curah": "minyak_goreng_curah",
+    "Daging Sapi Kualitas 1": "daging_sapi",
+    "Daging Ayam Ras Segar": "daging_ayam_ras",
+    "Bawang Putih Ukuran Sedang": "bawang_putih",
+    "Gula Pasir Lokal": "gula_pasir",
 }
 
 SP2KP_TO_SLUG: dict[int, str] = {
@@ -22,6 +26,10 @@ SP2KP_TO_SLUG: dict[int, str] = {
     13: "bawang_merah",
     25: "telur_ayam_ras",
     16: "minyak_goreng_curah",
+    19: "daging_sapi",      # Daging Sapi Paha Belakang
+    27: "daging_ayam_ras",  # Daging Ayam Ras
+    38: "bawang_putih",     # Bawang Putih Honan
+    14: "gula_pasir",       # Gula Pasir Curah
 }
 
 
