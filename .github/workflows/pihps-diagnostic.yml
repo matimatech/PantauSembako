@@ -21,45 +21,39 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      - name: Probe Bapanas + PIHPS from datacenter IP
+      - name: Check one PIHPS request
         run: |
           uv run python - <<'PY'
+          from datetime import date, timedelta
+
           import httpx
 
-          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-          BAPANAS = "https://api-panelhargav2.badanpangan.go.id/api/front/harga-pangan-informasi"
-          PIHPS = "https://www.bi.go.id/hargapangan/WebSite/TabelHarga/GetGridDataDaerah"
+          from pantausembako.ingestion import config
 
-          # 1. Bapanas: national consumer level
-          try:
-              r = httpx.get(BAPANAS, params={"province_id":"","city_id":"","level_harga_id":"3"},
-                            headers={"User-Agent":UA}, timeout=60)
-              d = r.json()
-              items = d.get("data",[])
-              print(f"[BAPANAS national] status={r.status_code} api={d.get('status')} items={len(items) if items else 0}")
-              if items:
-                  print(f"  sample: id={items[0].get('id')} name={items[0].get('name')} today={items[0].get('today')}")
-          except Exception as e:
-              print(f"[BAPANAS national] ERR {type(e).__name__}: {str(e)[:100]}")
+          province = config.PROVINCES[0]
+          end_date = date.today()
+          start_date = end_date - timedelta(days=1)
 
-          # 2. Bapanas: per-province (Sulsel=27) grosir level
-          try:
-              r = httpx.get(BAPANAS, params={"province_id":"27","city_id":"","level_harga_id":"2"},
-                            headers={"User-Agent":UA}, timeout=60)
-              d = r.json()
-              items = d.get("data",[])
-              req = d.get("request_data",[{}])[0] if d.get("request_data") else {}
-              print(f"[BAPANAS prov=27 grosir] status={r.status_code} api={d.get('status')} items={len(items) if items else 0} region={req.get('nasional','?')}")
-          except Exception as e:
-              print(f"[BAPANAS prov=27 grosir] ERR {type(e).__name__}: {str(e)[:100]}")
+          params = {
+              "price_type_id": 1,
+              "comcat_id": "",
+              "province_id": province["pihps_id"],
+              "regency_id": "",
+              "market_id": "",
+              "tipe_laporan": config.PIHPS_REPORT_TYPE,
+              "start_date": start_date.isoformat(),
+              "end_date": end_date.isoformat(),
+          }
 
-          # 3. PIHPS (for comparison - known blocked)
-          try:
-              r = httpx.get(PIHPS, params={"price_type_id":1,"province_id":26,"start_date":"2026-12-30","end_date":"2026-12-31","tipe_laporan":1,"comcat_id":"","regency_id":"","market_id":""},
-                            headers={"User-Agent":UA,"Accept":"application/json"}, timeout=20)
-              body = " ".join(r.text.split())
-              is_block = "saved from url" in body[:200]
-              print(f"[PIHPS] status={r.status_code} ct={r.headers.get('content-type','')[:25]} block={is_block}")
-          except Exception as e:
-              print(f"[PIHPS] ERR {type(e).__name__}: {str(e)[:100]}")
+          response = httpx.get(
+              config.PIHPS_URL,
+              params=params,
+              headers=config.PIHPS_HEADERS,
+              timeout=15,
+          )
+
+          print("status:", response.status_code)
+          print("content-type:", response.headers.get("content-type"))
+          print("server:", response.headers.get("server"))
+          print("body-start:", " ".join(response.text.split())[:300])
           PY
