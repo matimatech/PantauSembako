@@ -116,6 +116,10 @@ def run_pihps_ingestion(
     ]
 
     with httpx.Client(headers=config.PIHPS_HEADERS, timeout=timeout) as client:
+        # Warm up the F5 BIG-IP session cookie so the API GET is not served the
+        # HTML shell. The warmup response itself is expected to be HTML; we
+        # only need the Set-Cookie, which httpx.Client stores automatically.
+        client.get(config.PIHPS_PAGE_URL)
         for idx, (prov_code, pihps_id, prov_name, market_label, market_type_id) in enumerate(tasks):
             logger.info(
                 "Fetching PIHPS %s [%s] %s (%s to %s)...",
