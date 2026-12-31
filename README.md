@@ -83,19 +83,22 @@ uv run python -m pantausembako.bot.polling
 ```
 Uji di Telegram dengan mengirim `/start`, `/harga`, `/hemat`, `/peringatan`, atau `/cek cabai`.
 
-## Pipeline Harian di GitHub Actions
+## Pipeline Harian Otomatis (dari Laptop)
 
-Workflow `.github/workflows/daily-pipeline.yml` berjalan 2x sehari (10:17 & 16:17 WITA) dan terbagi dua job:
+Pipeline lengkap (PIHPS + SP2KP + /hemat + alert) berjalan dari **laptop di koneksi residensial**, bukan GitHub Actions. Alasannya: WAF `bi.go.id` dan `api-panelhargav2.badanpangan.go.id` memblokir IP datacenter GitHub (Azure) — keduanya hanya merespons dari IP residensial. SP2KP (`kemendag.go.id`) tidak diblokir.
 
-1. **`pihps`** — `runs-on: self-hosted`. Mengambil data PIHPS dari `bi.go.id`. WAF bi.go.id memblokir IP datacenter GitHub (Azure) dari path `/hargapangan/*` (mengembalikan halaman HTML statis, bukan JSON), terbukti via workflow `PIHPS Diagnostic`. Maka job ini harus berjalan dari **self-hosted runner di koneksi IP residensial** (bukan datacenter). Output mentah diunggah sebagai artifact.
-2. **`etl`** — `runs-on: ubuntu-latest`. Mengunduh artifact PIHPS, mengambil SP2KP dari `kemendag.go.id` (tidak diblokir), lalu transform → upsert PostgreSQL → evaluasi alert → Telegram.
+### Setup Windows Task Scheduler (sekali)
+1. Pastikan `uv` & Python 3.11+ terpasang, dan `uv sync` sudah dijalankan di repo ini.
+2. Pastikan `.env` berisi `DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (sama dengan secret GitHub).
+3. Buka **Task Scheduler** → **Create Task**:
+   - **General**: Name `PantauSembako`, tick **Run whether user is logged on or not**.
+   - **Triggers**: **Daily**, mulai 10:15, repeat every 6 hours for 1 day (atau dua trigger: 10:15 & 16:15 WITA).
+   - **Actions**: **Start a program** → `run-daily.bat` di folder repo ini. **Start in**: folder repo.
+   - **Conditions**: untick "Start only if computer is on AC power" (biar jalan di laptop battery).
+4. Data masuk ke Postgres cloud yang sama dengan GitHub Actions (upsert idempotent, no conflict).
 
-### Setup self-hosted runner (sekali)
-1. Di repo GitHub: **Settings → Actions → Runners → New self-hosted runner** (Linux).
-2. Jalankan perintah config & `./run.sh` di mesin rumah/VPS yang selalu menyala dan terhubung internet residensial (bukan cloud datacenter). Mesin ini akan menjalankan job `pihps` sesuai jadwal.
-3. Runner self-hosted menerima secret repo yang sama (`DATABASE_URL`, `TELEGRAM_*`) seperti runner hosted, janya job `etl` tetap memakainya.
-
-Jika runner self-hosted offline saat jadwal, job `pihps` tertahan antrian dan job `etl` ikut menunggu (karena `needs: pihps`) — batalkan run yang macet di tab Actions lalu jalankan ulang via **workflow_dispatch** setelah runner online. Jika job `pihps` *gagal cepat* (mis. PIHPS error transien), `if: always()` membuat `etl` tetap berjalan dengan data SP2KP saja (artifact PIHPS diunduh dengan `continue-on-error`).
+### GitHub Actions sebagai backup
+Workflow `.github/workflows/daily-pipeline.yml` tetap jalan 2x sehari di `ubuntu-latest`. Karena PIHPS diblokir dari datacenter, hanya SP2KP + ETL yang berhasil — pipeline exit 1 (partial) ditoleransi (`|| true`) supaya cron tetap hijau. Kalau laptop nyala, data lengkap (PIHPS + SP2KP); kalau laptop mati, minimal SP2KP tetap masuk.
 
 ---
 
