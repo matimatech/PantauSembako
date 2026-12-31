@@ -12,10 +12,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  run-pipeline:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
+  # PIHPS (bi.go.id) blocks GitHub Actions datacenter IPs from /hargapangan/*
+  # at the WAF edge (proven: returns static HTML, no Set-Cookie, for any UA /
+  # Accept / Referer). So PIHPS ingestion must run from a residential-IP
+  # self-hosted runner. SP2KP (kemendag.go.id) is not blocked and runs hosted.
+  pihps:
+    runs-on: self-hosted
+    timeout-minutes: 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,6 +31,42 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --frozen
+
+      - name: Ingest PIHPS (residential IP)
+        run: uv run python -m pantausembako.pipeline ingest-pihps
+
+      - name: Upload PIHPS raw files
+        uses: actions/upload-artifact@v4
+        with:
+          name: pihps-raw
+          path: data/raw/
+          retention-days: 1
+          if-no-files-found: error
+
+  etl:
+    needs: pihps
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Download PIHPS raw files
+        uses: actions/download-artifact@v4
+        with:
+          name: pihps-raw
+          path: data/raw/
+        continue-on-error: true
 
       - name: Ensure database schema and analytics views
         env:
@@ -43,9 +82,9 @@ jobs:
           print('Schema and views verified.')
           "
 
-      - name: Run daily ETL and alert pipeline
+      - name: Run SP2KP ingestion + transform + upsert + alerts
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: uv run python -m pantausembako.pipeline
+        run: uv run python -m pantausembako.pipeline etl

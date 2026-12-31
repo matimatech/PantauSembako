@@ -83,6 +83,20 @@ uv run python -m pantausembako.bot.polling
 ```
 Uji di Telegram dengan mengirim `/start`, `/harga`, `/hemat`, `/peringatan`, atau `/cek cabai`.
 
+## Pipeline Harian di GitHub Actions
+
+Workflow `.github/workflows/daily-pipeline.yml` berjalan 2x sehari (10:17 & 16:17 WITA) dan terbagi dua job:
+
+1. **`pihps`** — `runs-on: self-hosted`. Mengambil data PIHPS dari `bi.go.id`. WAF bi.go.id memblokir IP datacenter GitHub (Azure) dari path `/hargapangan/*` (mengembalikan halaman HTML statis, bukan JSON), terbukti via workflow `PIHPS Diagnostic`. Maka job ini harus berjalan dari **self-hosted runner di koneksi IP residensial** (bukan datacenter). Output mentah diunggah sebagai artifact.
+2. **`etl`** — `runs-on: ubuntu-latest`. Mengunduh artifact PIHPS, mengambil SP2KP dari `kemendag.go.id` (tidak diblokir), lalu transform → upsert PostgreSQL → evaluasi alert → Telegram.
+
+### Setup self-hosted runner (sekali)
+1. Di repo GitHub: **Settings → Actions → Runners → New self-hosted runner** (Linux).
+2. Jalankan perintah config & `./run.sh` di mesin rumah/VPS yang selalu menyala dan terhubung internet residensial (bukan cloud datacenter). Mesin ini akan menjalankan job `pihps` sesuai jadwal.
+3. Runner self-hosted menerima secret repo yang sama (`DATABASE_URL`, `TELEGRAM_*`) seperti runner hosted, janya job `etl` tetap memakainya.
+
+Jika runner offline saat jadwal, job `pihps` tertunda (dan `etl` tetap berjalan dengan data SP2KP saja via `if: always()`). Jalankan ulang manual via **Actions → workflow_dispatch** bila perlu.
+
 ---
 
 Diracik untuk UMKM Sulawesi Selatan oleh **Afrizal** ([matimatech/PantauSembako](https://github.com/matimatech/PantauSembako)).

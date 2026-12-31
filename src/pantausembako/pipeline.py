@@ -22,6 +22,32 @@ logger = logging.getLogger("pantausembako.pipeline")
 WITA_TZ = timezone(timedelta(hours=8))
 
 
+def run_etl_stage() -> tuple[int, int, bool]:
+    """Transform today's raw files -> upsert -> evaluate alerts -> notify.
+
+    Returns (rows_upserted, num_alerts, telegram_sent). Assumes raw PIHPS/SP2KP
+    files for today already exist in data/raw/ (produced by the ingestion stages).
+    """
+    target_date = datetime.now(WITA_TZ).date().isoformat()
+    records = clean_raw_dir(target_date=target_date)
+    logger.info("Cleaned %d records for %s", len(records), target_date)
+
+    loaded = upsert_daily_prices(records)
+
+    new_alerts = evaluate_and_save_alerts()
+    for alert in new_alerts:
+        logger.warning("Alert [%s]: %s", alert["province_name"], alert["message"])
+
+    notified = False
+    if new_alerts:
+        try:
+            notified = notify_alerts(new_alerts)
+        except Exception:
+            logger.exception("Failed to send Telegram alert notification")
+
+    return loaded, len(new_alerts), notified
+
+
 def run_daily_pipeline() -> bool:
     """Run the full daily ETL pipeline. Returns True if all sources succeeded."""
     started_at = time.monotonic()
@@ -41,25 +67,8 @@ def run_daily_pipeline() -> bool:
             logger.exception("Ingestion failed for source=%s", source_name)
             failed_sources.append(source_name)
 
-    # 2. Transform (only process today's raw files)
-    records = clean_raw_dir(target_date=target_date)
-    logger.info("Cleaned %d records for %s", len(records), target_date)
-
-    # 3. Load (idempotent upsert into PostgreSQL)
-    loaded = upsert_daily_prices(records)
-
-    # 4. Evaluate alert rules (with 3-day cooldown per province)
-    new_alerts = evaluate_and_save_alerts()
-    for alert in new_alerts:
-        logger.warning("Alert [%s]: %s", alert["province_name"], alert["message"])
-
-    # 5. Send Telegram notification if new alerts exist and bot is configured
-    notified = False
-    if new_alerts:
-        try:
-            notified = notify_alerts(new_alerts)
-        except Exception:
-            logger.exception("Failed to send Telegram alert notification")
+    # 2-5. Transform -> load -> alerts -> notify
+    loaded, n_alerts, notified = run_etl_stage()
 
     elapsed = time.monotonic() - started_at
 
@@ -68,7 +77,7 @@ def run_daily_pipeline() -> bool:
             "Pipeline finished with partial failures (%s) | upserted=%d | alerts=%d | telegram=%s | elapsed=%.2fs",
             ", ".join(failed_sources),
             loaded,
-            len(new_alerts),
+            n_alerts,
             notified,
             elapsed,
         )
@@ -77,13 +86,53 @@ def run_daily_pipeline() -> bool:
     logger.info(
         "Pipeline succeeded | upserted=%d | alerts=%d | telegram=%s | elapsed=%.2fs",
         loaded,
-        len(new_alerts),
+        n_alerts,
         notified,
         elapsed,
     )
     return True
 
 
+def _run_ingest_pihps() -> None:
+    """Stage 1: PIHPS ingestion only. Runs from a residential-IP self-hosted
+    runner because bi.go.id's WAF blocks GitHub Actions datacenter IPs from
+    /hargapangan/* (returns a static HTML page, no JSON). Writes raw files to
+    data/raw/; the hosted etl stage consumes them via artifact."""
+    run_pihps_ingestion()
+
+
+def _run_etl() -> int:
+    """Stage 2: SP2KP ingestion + transform + load + alerts. Runs on GitHub-
+    hosted runner. PIHPS raw files for today must already be in data/raw/
+    (downloaded from the pihps job's artifact); SP2KP is ingested here."""
+    started_at = time.monotonic()
+    failed = False
+    try:
+        run_sp2kp_ingestion()
+    except Exception:
+        logger.exception("Ingestion failed for source=sp2kp")
+        failed = True
+
+    loaded, n_alerts, notified = run_etl_stage()
+    elapsed = time.monotonic() - started_at
+    logger.info(
+        "ETL stage finished | upserted=%d | alerts=%d | telegram=%s | elapsed=%.2fs",
+        loaded,
+        n_alerts,
+        notified,
+        elapsed,
+    )
+    return 1 if failed else 0
+
+
 if __name__ == "__main__":
-    ok = run_daily_pipeline()
-    sys.exit(0 if ok else 1)
+    stage = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if stage == "ingest-pihps":
+        _run_ingest_pihps()
+    elif stage == "etl":
+        sys.exit(_run_etl())
+    elif stage == "all":
+        sys.exit(0 if run_daily_pipeline() else 1)
+    else:
+        print(f"Unknown stage: {stage!r}. Use: ingest-pihps | etl | all", file=sys.stderr)
+        sys.exit(2)
