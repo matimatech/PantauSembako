@@ -95,7 +95,7 @@ Workflow `.github/workflows/daily-pipeline.yml` berjalan 2x sehari (10:17 & 16:1
 2. Jalankan perintah config & `./run.sh` di mesin rumah/VPS yang selalu menyala dan terhubung internet residensial (bukan cloud datacenter). Mesin ini akan menjalankan job `pihps` sesuai jadwal.
 3. Runner self-hosted menerima secret repo yang sama (`DATABASE_URL`, `TELEGRAM_*`) seperti runner hosted, janya job `etl` tetap memakainya.
 
-Jika runner offline saat jadwal, job `pihps` tertunda (dan `etl` tetap berjalan dengan data SP2KP saja via `if: always()`). Jalankan ulang manual via **Actions → workflow_dispatch** bila perlu.
+Jika runner self-hosted offline saat jadwal, job `pihps` tertahan antrian dan job `etl` ikut menunggu (karena `needs: pihps`) — batalkan run yang macet di tab Actions lalu jalankan ulang via **workflow_dispatch** setelah runner online. Jika job `pihps` *gagal cepat* (mis. PIHPS error transien), `if: always()` membuat `etl` tetap berjalan dengan data SP2KP saja (artifact PIHPS diunduh dengan `continue-on-error`).
 
 ---
 
