@@ -41,10 +41,6 @@ PIHPS_PROVINCE_TO_BPS: dict[int, str] = {
 # 3. PIHPS SETTINGS (HTTP GET)
 # ==========================================
 PIHPS_URL = "https://www.bi.go.id/hargapangan/WebSite/TabelHarga/GetGridDataDaerah"
-# Frontend page that issues the F5 BIG-IP session cookie (TS*). bi.go.id's WAF
-# serves a static HTML shell to datacenter IPs that call the API without this
-# cookie; a single warmup GET obtains it and httpx.Client persists it.
-PIHPS_PAGE_URL = "https://www.bi.go.id/hargapangan/"
 PIHPS_HEADERS: dict[str, str] = {
     **BASE_HEADERS,
     "Accept": "application/json",
