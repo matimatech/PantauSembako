@@ -21,76 +21,32 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      - name: Probe PIHPS response under several strategies
+      - name: Probe multiple bi.go.id paths
         run: |
           uv run python - <<'PY'
-          from datetime import date, timedelta
-
           import httpx
 
-          from pantausembako.ingestion import config
+          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          H = {"User-Agent": UA, "Accept": "application/json, text/html", "Accept-Language": "id-ID,id;q=0.9"}
 
-          province = config.PROVINCES[0]
-          end_date = date.today()
-          start_date = end_date - timedelta(days=1)
+          paths = [
+              ("homepage", "GET", "https://www.bi.go.id/", None),
+              ("pihps-page", "GET", "https://www.bi.go.id/hargapangan/", None),
+              ("api-GetGridDataDaerah", "GET", "https://www.bi.go.id/hargapangan/WebSite/TabelHarga/GetGridDataDaerah",
+                  {"price_type_id":1,"comcat_id":"","province_id":26,"regency_id":"","market_id":"","tipe_laporan":1,"start_date":"2026-12-30","end_date":"2026-12-31"}),
+              ("api-GetProvinceAll", "GET", "https://www.bi.go.id/hargapangan/WebSite/Home/GetProvinceAll", None),
+              ("api-GetGridData1", "GET", "https://www.bi.go.id/hargapangan/WebSite/Home/GetGridData1", None),
+              ("api-GetCommoditiesTree", "GET", "https://www.bi.go.id/hargapangan/WebSite/Home/GetCommoditiesTree", None),
+          ]
 
-          params = {
-              "price_type_id": 1,
-              "comcat_id": "",
-              "province_id": province["pihps_id"],
-              "regency_id": "",
-              "market_id": "",
-              "tipe_laporan": config.PIHPS_REPORT_TYPE,
-              "start_date": start_date.isoformat(),
-              "end_date": end_date.isoformat(),
-          }
-
-          browser_ua = config.BASE_HEADERS["User-Agent"]
-
-          def dump(label, resp):
-              print("=" * 70)
-              print(f"STRATEGY: {label}")
-              print(f"  status: {resp.status_code}")
-              print(f"  content-type: {resp.headers.get('content-type')}")
-              print(f"  server: {resp.headers.get('server')}")
-              print(f"  set-cookie: {resp.headers.get('set-cookie')}")
-              print(f"  x-powered-by: {resp.headers.get('x-powered-by')}")
-              print(f"  json? {'json' in resp.headers.get('content-type', '')}")
-              body = " ".join(resp.text.split())
-              print(f"  body[:1500]: {body[:1500]}")
-              print()
-
-          # S1: browser UA only
-          r = httpx.get(config.PIHPS_URL, params=params,
-                        headers={"User-Agent": browser_ua, "Accept": "application/json"},
-                        timeout=20)
-          dump("S1 browser-UA only", r)
-
-          # S2: + Referer
-          r = httpx.get(config.PIHPS_URL, params=params,
-                        headers={"User-Agent": browser_ua, "Accept": "application/json",
-                                 "Referer": "https://www.bi.go.id/hargapangan/"},
-                        timeout=20)
-          dump("S2 browser-UA + Referer", r)
-
-          # S3: + X-Requested-With
-          r = httpx.get(config.PIHPS_URL, params=params,
-                        headers={"User-Agent": browser_ua, "Accept": "application/json",
-                                 "Referer": "https://www.bi.go.id/hargapangan/",
-                                 "X-Requested-With": "XMLHttpRequest"},
-                        timeout=20)
-          dump("S3 browser-UA + Referer + X-Requested-With", r)
-
-          # S4: session warmup (GET page first, reuse cookies)
-          with httpx.Client(headers={"User-Agent": browser_ua, "Accept": "application/json"},
-                            timeout=20) as c:
-              rw = c.get(config.PIHPS_PAGE_URL)
-              print(f"WARMUP status={rw.status_code} cookies={list(c.cookies)}")
-              r = c.get(config.PIHPS_URL, params=params)
-              dump("S4 warmup + cookies", r)
-
-          # S5: what does the frontend page itself look like?
-          r = httpx.get(config.PIHPS_PAGE_URL,
-                        headers={"User-Agent": browser_ua}, timeout=20)
-          dump("S5 frontend page", r)
+          for label, method, url, params in paths:
+              try:
+                  r = httpx.request(method, url, params=params, headers=H, timeout=20)
+                  ct = r.headers.get("content-type","")
+                  body = " ".join(r.text.split())
+                  is_block = "saved from url" in body[:200]
+                  print(f"[{label}] {r.status_code} ct={ct} len={len(r.text)} block_page={is_block}")
+                  print(f"    body[:200]={body[:200]}")
+              except Exception as e:
+                  print(f"[{label}] ERR {type(e).__name__}: {str(e)[:100]}")
           PY
