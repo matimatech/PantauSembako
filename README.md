@@ -83,6 +83,23 @@ uv run python -m pantausembako.bot.polling
 ```
 Uji di Telegram dengan mengirim `/start`, `/harga`, `/hemat`, `/peringatan`, atau `/cek cabai`.
 
+## Pipeline Harian Otomatis (dari Laptop)
+
+Pipeline lengkap (PIHPS + SP2KP + /hemat + alert) berjalan dari **laptop di koneksi residensial**, bukan GitHub Actions. Alasannya: WAF `bi.go.id` dan `api-panelhargav2.badanpangan.go.id` memblokir IP datacenter GitHub (Azure) — keduanya hanya merespons dari IP residensial. SP2KP (`kemendag.go.id`) tidak diblokir.
+
+### Setup Windows Task Scheduler (sekali)
+1. Pastikan `uv` & Python 3.11+ terpasang, dan `uv sync` sudah dijalankan di repo ini.
+2. Pastikan `.env` berisi `DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (sama dengan secret GitHub).
+3. Buka **Task Scheduler** → **Create Task**:
+   - **General**: Name `PantauSembako`, tick **Run whether user is logged on or not**.
+   - **Triggers**: **Daily**, mulai 10:15, repeat every 6 hours for 1 day (atau dua trigger: 10:15 & 16:15 WITA).
+   - **Actions**: **Start a program** → `run-daily.bat` di folder repo ini. **Start in**: folder repo.
+   - **Conditions**: untick "Start only if computer is on AC power" (biar jalan di laptop battery).
+4. Data masuk ke Postgres cloud yang sama dengan GitHub Actions (upsert idempotent, no conflict).
+
+### GitHub Actions sebagai backup
+Workflow `.github/workflows/daily-pipeline.yml` tetap jalan 2x sehari di `ubuntu-latest`. Karena PIHPS diblokir dari datacenter, hanya SP2KP + ETL yang berhasil — pipeline exit 1 (partial) ditoleransi (`|| true`) supaya cron tetap hijau. Kalau laptop nyala, data lengkap (PIHPS + SP2KP); kalau laptop mati, minimal SP2KP tetap masuk.
+
 ---
 
 Diracik untuk UMKM Sulawesi Selatan oleh **Afrizal** ([matimatech/PantauSembako](https://github.com/matimatech/PantauSembako)).

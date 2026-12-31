@@ -11,7 +11,6 @@ from pantausembako.ingestion import config
 
 logger = logging.getLogger(__name__)
 
-
 def fetch_pihps_market(
     client: httpx.Client,
     province_id: int,
@@ -35,7 +34,17 @@ def fetch_pihps_market(
         try:
             response = client.get(config.PIHPS_URL, params=params)
             response.raise_for_status()
-            return response.json()
+            # PIHPS can return an HTML denial page with HTTP 200.
+            try:
+                return response.json()
+            except ValueError as exc:
+                snippet = " ".join(response.text.split())[:120]
+                raise ValueError(
+                    "PIHPS returned non-JSON response "
+                    f"(status={response.status_code}, "
+                    f"content_type={response.headers.get('content-type', 'unknown')}, "
+                    f"body={snippet!r})"
+                ) from exc
         except (httpx.HTTPError, ValueError) as exc:
             if attempt == config.MAX_RETRIES:
                 raise
