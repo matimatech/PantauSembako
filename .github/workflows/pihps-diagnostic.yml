@@ -21,32 +21,31 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      - name: Probe multiple bi.go.id paths
+      - name: Probe Accept-header variations
         run: |
           uv run python - <<'PY'
           import httpx
 
           UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-          H = {"User-Agent": UA, "Accept": "application/json, text/html", "Accept-Language": "id-ID,id;q=0.9"}
+          API = "https://www.bi.go.id/hargapangan/WebSite/TabelHarga/GetGridDataDaerah"
+          PAGE = "https://www.bi.go.id/hargapangan/"
+          PARAMS = {"price_type_id":1,"comcat_id":"","province_id":26,"regency_id":"","market_id":"","tipe_laporan":1,"start_date":"2026-12-30","end_date":"2026-12-31"}
 
-          paths = [
-              ("homepage", "GET", "https://www.bi.go.id/", None),
-              ("pihps-page", "GET", "https://www.bi.go.id/hargapangan/", None),
-              ("api-GetGridDataDaerah", "GET", "https://www.bi.go.id/hargapangan/WebSite/TabelHarga/GetGridDataDaerah",
-                  {"price_type_id":1,"comcat_id":"","province_id":26,"regency_id":"","market_id":"","tipe_laporan":1,"start_date":"2026-12-30","end_date":"2026-12-31"}),
-              ("api-GetProvinceAll", "GET", "https://www.bi.go.id/hargapangan/WebSite/Home/GetProvinceAll", None),
-              ("api-GetGridData1", "GET", "https://www.bi.go.id/hargapangan/WebSite/Home/GetGridData1", None),
-              ("api-GetCommoditiesTree", "GET", "https://www.bi.go.id/hargapangan/WebSite/Home/GetCommoditiesTree", None),
+          cases = [
+              ("api Accept=text/html", API, {"User-Agent":UA, "Accept":"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8", "Accept-Language":"id-ID,id;q=0.9"}, PARAMS),
+              ("api Accept=*/*", API, {"User-Agent":UA, "Accept":"*/*", "Accept-Language":"id-ID,id;q=0.9"}, PARAMS),
+              ("api no Accept", API, {"User-Agent":UA, "Accept-Language":"id-ID,id;q=0.9"}, PARAMS),
+              ("page Accept=text/html", PAGE, {"User-Agent":UA, "Accept":"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language":"id-ID,id;q=0.9"}, None),
+              ("page Accept=*/*", PAGE, {"User-Agent":UA, "Accept":"*/*", "Accept-Language":"id-ID,id;q=0.9"}, None),
+              ("api Accept=json + Sec-Fetch", API, {"User-Agent":UA, "Accept":"application/json","Accept-Language":"id-ID,id;q=0.9","Sec-Fetch-Dest":"empty","Sec-Fetch-Mode":"cors","Sec-Fetch-Site":"same-origin","Referer":"https://www.bi.go.id/hargapangan/"}, PARAMS),
           ]
-
-          for label, method, url, params in paths:
+          for label, url, h, p in cases:
               try:
-                  r = httpx.request(method, url, params=params, headers=H, timeout=20)
-                  ct = r.headers.get("content-type","")
+                  r = httpx.get(url, params=p, headers=h, timeout=20)
                   body = " ".join(r.text.split())
                   is_block = "saved from url" in body[:200]
-                  print(f"[{label}] {r.status_code} ct={ct} len={len(r.text)} block_page={is_block}")
-                  print(f"    body[:200]={body[:200]}")
+                  is_json = "json" in r.headers.get("content-type","")
+                  print(f"[{label}] {r.status_code} ct={r.headers.get('content-type','')[:30]} len={len(r.text)} block={is_block} json={is_json}")
               except Exception as e:
-                  print(f"[{label}] ERR {type(e).__name__}: {str(e)[:100]}")
+                  print(f"[{label}] ERR {type(e).__name__}: {str(e)[:80]}")
           PY
