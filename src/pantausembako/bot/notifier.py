@@ -296,6 +296,104 @@ def notify_alerts(alerts: list[dict[str, Any]], dry_run: bool = False) -> bool:
     return send_telegram_message(message, dry_run=dry_run)
 
 
+def format_province_price_ranking(
+    commodity_name: str,
+    prices: list[dict[str, Any]],
+    *,
+    cheapest: bool = True,
+) -> str:
+    """Format cross-province price ranking for one commodity."""
+    if not prices:
+        return f"Belum ada data harga untuk {commodity_name} saat ini."
+
+    ordered = prices if cheapest else list(reversed(prices))
+    label = "Termurah" if cheapest else "Termahal"
+
+    lines = [
+        f"{commodity_name} - {label} per Provinsi",
+        "",
+    ]
+
+    for idx, row in enumerate(ordered, start=1):
+        lines.append(
+            f"{idx}. {row['province_name']}: {_rp(row['price_idr'])}"
+        )
+
+    return "\n".join(lines)
+
+
+def format_compare_provinces_message(
+    summary1: dict[str, Any],
+    summary2: dict[str, Any],
+    commodity_slug: str | None = None,
+) -> str:
+    """Format side-by-side price comparison between two provinces."""
+    prov1 = _province_name(summary1)
+    prov2 = _province_name(summary2)
+    commodities1 = summary1.get("commodities", [])
+    commodities2 = summary2.get("commodities", [])
+
+    if commodity_slug:
+        commodities1 = [c for c in commodities1 if c["slug"] == commodity_slug]
+        commodities2 = [c for c in commodities2 if c["slug"] == commodity_slug]
+
+    if not commodities1 and not commodities2:
+        return "Belum ada data harga untuk perbandingan ini."
+
+    all_slugs: list[str] = []
+    for c in commodities1 + commodities2:
+        if c["slug"] not in all_slugs:
+            all_slugs.append(c["slug"])
+
+    lines = [
+        f"Perbandingan Harga: {prov1} vs {prov2}",
+        "",
+    ]
+
+    for slug in all_slugs:
+        c1 = next((c for c in commodities1 if c["slug"] == slug), None)
+        c2 = next((c for c in commodities2 if c["slug"] == slug), None)
+        name = (c1 or c2 or {}).get("name", slug)
+        unit = (c1 or c2 or {}).get("unit", "")
+        price1 = _rp(c1["retail_price_idr"]) if c1 else "belum ada data"
+        price2 = _rp(c2["retail_price_idr"]) if c2 else "belum ada data"
+        lines.append(f"- {name} ({unit})")
+        lines.append(f"  {prov1}: {price1} | {prov2}: {price2}")
+
+    return "\n".join(lines)
+
+
+def format_price_change_message(
+    rows: list[dict[str, Any]],
+    commodity_name: str | None = None,
+    province_name: str | None = None,
+) -> str:
+    """Format prev-day price change summary for one or all commodities."""
+    if not rows:
+        return "Belum ada perubahan harga terdeteksi."
+
+    scope_parts: list[str] = []
+    if commodity_name:
+        scope_parts.append(commodity_name)
+    if province_name:
+        scope_parts.append(province_name)
+    scope = " - ".join(scope_parts) if scope_parts else "Semua Bahan"
+
+    lines = [
+        f"Perubahan Harga {scope}",
+        "",
+    ]
+
+    for row in rows:
+        name = row["commodity_name"]
+        prov = row["province_name"]
+        price = _rp(row["price_idr"])
+        pct = _pct(row["pct_vs_prev_day"])
+        lines.append(f"- {name} ({prov}): {price} ({pct} dari kemarin)")
+
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     summary = fetch_dashboard_summary()
     print("=== PREVIEW /provinsi ===")

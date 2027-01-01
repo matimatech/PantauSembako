@@ -9,18 +9,26 @@ import httpx
 from pantausembako.bot.notifier import (
     TELEGRAM_API_BASE,
     format_alerts_message,
+    format_compare_provinces_message,
     format_commodity_check_message,
     format_daily_prices_message,
+    format_price_change_message,
     format_provinces_message,
+    format_province_price_ranking,
     format_savings_message,
     get_telegram_config,
     send_telegram_message,
 )
 from pantausembako.ingestion.config import DEFAULT_PROVINCE_CODE
+from pantausembako.nlp.entities import COMMODITY_NAMES
+from pantausembako.nlp.intents import Intent
+from pantausembako.nlp.parser import parse
 from pantausembako.web.queries import (
     fetch_active_provinces,
+    fetch_commodity_prices_across_provinces,
     fetch_dashboard_summary,
     fetch_latest_alerts,
+    fetch_price_change,
     resolve_province,
 )
 
@@ -75,7 +83,15 @@ def handle_command(text: str) -> str:
     if not cleaned:
         return HELP_TEXT
 
-    parts = cleaned.split(maxsplit=1)
+    if cleaned.startswith("/"):
+        return _handle_slash_command(cleaned)
+
+    return _handle_nlp(cleaned)
+
+
+def _handle_slash_command(text: str) -> str:
+    """Route traditional slash commands."""
+    parts = text.split(maxsplit=1)
     cmd = parts[0].split("@")[0].lower()
     arg = parts[1].strip() if len(parts) > 1 else ""
 
@@ -126,8 +142,93 @@ def handle_command(text: str) -> str:
 
     return (
         "Perintah belum dikenali. Ketik /provinsi, /harga [provinsi], "
-        "/hemat [provinsi], /peringatan [provinsi], atau /cek cabai [provinsi]."
+        "/hemat [provinsi], /peringatan [provinsi], atau /cek cabai [provinsi]. "
+        "Atau ketik bahasa biasa, misalnya: harga cabai di sulsel."
     )
+
+
+def _handle_nlp(text: str) -> str:
+    """Route natural language messages through the NLP parser."""
+    result = parse(text)
+
+    if result.message:
+        return result.message
+
+    province_code = result.province_code or DEFAULT_PROVINCE_CODE
+    commodity_name = (
+        COMMODITY_NAMES.get(result.commodity_slug) if result.commodity_slug else None
+    )
+
+    if result.intent == Intent.PRICE_CHECK:
+        if result.commodity_slug:
+            return format_commodity_check_message(
+                result.commodity_slug,
+                province_code=province_code,
+            )
+        return format_daily_prices_message(
+            fetch_dashboard_summary(province_code=province_code)
+        )
+
+    if result.intent == Intent.SAVINGS:
+        return format_savings_message(
+            fetch_dashboard_summary(province_code=province_code)
+        )
+
+    if result.intent == Intent.ALERTS:
+        return format_alerts_message(
+            fetch_latest_alerts(province_code=result.province_code)
+        )
+
+    if result.intent == Intent.PRICE_CHANGE:
+        if result.commodity_slug:
+            return format_price_change_message(
+                fetch_price_change(
+                    commodity_slug=result.commodity_slug,
+                    province_code=result.province_code,
+                ),
+                commodity_name=commodity_name,
+                province_name=resolve_province(province_code)["name"]
+                if result.province_code
+                else None,
+            )
+        return format_alerts_message(
+            fetch_latest_alerts(province_code=result.province_code)
+        )
+
+    if result.intent == Intent.CHEAPEST_PROVINCE:
+        if not result.commodity_slug:
+            return "Bahan apa yang mau dicek? Contoh: di mana cabai paling murah?"
+        return format_province_price_ranking(
+            commodity_name,
+            fetch_commodity_prices_across_provinces(result.commodity_slug),
+            cheapest=True,
+        )
+
+    if result.intent == Intent.MOST_EXPENSIVE_PROVINCE:
+        if not result.commodity_slug:
+            return "Bahan apa yang mau dicek? Contoh: di mana beras paling mahal?"
+        return format_province_price_ranking(
+            commodity_name,
+            fetch_commodity_prices_across_provinces(result.commodity_slug),
+            cheapest=False,
+        )
+
+    if result.intent == Intent.COMPARE_PROVINCES:
+        if not result.province_code or not result.province_code2:
+            return (
+                "Bandingkan dua daerah, contoh: "
+                "bandingkan cabai sulsel vs jakarta."
+            )
+        return format_compare_provinces_message(
+            fetch_dashboard_summary(province_code=result.province_code),
+            fetch_dashboard_summary(province_code=result.province_code2),
+            commodity_slug=result.commodity_slug,
+        )
+
+    if result.intent == Intent.LIST_PROVINCES:
+        return format_provinces_message(fetch_active_provinces())
+
+    return HELP_TEXT
 
 
 def run_polling() -> None:
