@@ -24,3 +24,27 @@ def test_cross_province_prices_ordered_ascending():
         pytest.skip("No data for cabai_rawit_merah")
     prices = [r["price_idr"] for r in rows]
     assert prices == sorted(prices)
+
+
+from pantausembako.web.queries import fetch_price_change
+
+
+@skip_no_db
+def test_price_change_structure():
+    rows = fetch_price_change(commodity_slug="cabai_rawit_merah", province_code="73")
+    if not rows:
+        pytest.skip("No data for cabai_rawit_merah in province 73")
+    row = rows[0]
+    assert "commodity_slug" in row
+    assert "province_name" in row
+    assert "price_idr" in row
+    assert "pct_vs_prev_day" in row
+
+
+@skip_no_db
+def test_price_change_all_commodities():
+    rows = fetch_price_change(province_code="73")
+    if not rows:
+        pytest.skip("No data for province 73")
+    slugs = {r["commodity_slug"] for r in rows}
+    assert len(slugs) >= 1

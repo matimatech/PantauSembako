@@ -472,3 +472,65 @@ def fetch_commodity_prices_across_provinces(
                 }
                 for row in cur.fetchall()
             ]
+
+
+PRICE_CHANGE_SQL = """
+WITH latest_per_series AS (
+    SELECT province_code, commodity_slug, MAX(price_date) AS max_date
+    FROM v_daily_price_metrics
+    WHERE source = 'pihps'
+      AND market_type = 'traditional_market'
+      AND price_idr IS NOT NULL
+      AND (%s::TEXT IS NULL OR commodity_slug = %s)
+      AND (%s::TEXT IS NULL OR province_code = %s)
+    GROUP BY province_code, commodity_slug
+)
+SELECT
+    m.province_code,
+    COALESCE(p.name, m.province_code) AS province_name,
+    m.commodity_slug,
+    m.commodity_name,
+    m.unit,
+    m.price_idr,
+    m.prev_day_price,
+    m.pct_vs_prev_day,
+    m.price_date
+FROM v_daily_price_metrics m
+JOIN latest_per_series lp
+    ON lp.province_code = m.province_code
+   AND lp.commodity_slug = m.commodity_slug
+   AND lp.max_date = m.price_date
+LEFT JOIN provinces p ON p.code = m.province_code
+WHERE m.source = 'pihps'
+  AND m.market_type = 'traditional_market'
+  AND m.price_idr IS NOT NULL
+  AND COALESCE(p.is_active, TRUE)
+ORDER BY m.pct_vs_prev_day DESC NULLS LAST;
+"""
+
+
+def fetch_price_change(
+    commodity_slug: str | None = None,
+    province_code: str | None = None,
+) -> list[dict[str, Any]]:
+    """Return latest prev-day price change for one or all commodities across active provinces."""
+    with psycopg.connect(get_database_url(), row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                PRICE_CHANGE_SQL,
+                (commodity_slug, commodity_slug, province_code, province_code),
+            )
+            return [
+                {
+                    "province_code": row["province_code"],
+                    "province_name": row["province_name"],
+                    "commodity_slug": row["commodity_slug"],
+                    "commodity_name": row["commodity_name"],
+                    "unit": row["unit"],
+                    "price_idr": row["price_idr"],
+                    "prev_day_price": row["prev_day_price"],
+                    "pct_vs_prev_day": _to_float(row["pct_vs_prev_day"]),
+                    "price_date": _to_iso(row["price_date"]),
+                }
+                for row in cur.fetchall()
+            ]
