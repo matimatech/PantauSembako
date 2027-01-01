@@ -152,3 +152,9 @@ def test_parse_ambiguous_sets_message():
     r = parse("harga bawang")
     assert r.message is not None
     assert r.commodity_slug is None
+
+
+def test_parse_ambiguous_tone_neutral():
+    r = parse("harga bawang")
+    assert r.message is not None
+    assert " lo " not in r.message.lower()

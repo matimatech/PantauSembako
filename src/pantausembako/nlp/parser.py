@@ -4,6 +4,7 @@ from pantausembako.ingestion.config import PROVINCES
 from pantausembako.nlp.entities import (
     AMBIGUOUS_COMMODITIES,
     COMMODITIES,
+    COMMODITY_NAMES,
     EXTRA_COMMODITY_ALIASES,
     EXTRA_PROVINCE_ALIASES,
     PERIOD_ALIASES,
@@ -70,10 +71,8 @@ def extract_commodity(text: str) -> tuple[str | None, str | None]:
     for token in _SORTED_AMBIGUOUS:
         if token in normalized:
             candidates = AMBIGUOUS_COMMODITIES[token]
-            from pantausembako.nlp.entities import COMMODITY_NAMES
-
             names = " atau ".join(COMMODITY_NAMES[c] for c in candidates)
-            return None, f"Maksud lo bahan {names}? Tulis lebih spesifik ya."
+            return None, f"Maksudnya bahan {names}? Tulis lebih spesifik ya."
 
     return None, None
 
@@ -108,8 +107,8 @@ def extract_period(text: str) -> int | None:
 
 
 _INTENT_KEYWORDS: list[tuple[Intent, tuple[str, ...]]] = [
-    (Intent.CHEAPEST_PROVINCE, ("termurah", "paling murah", "paling murah")),
-    (Intent.MOST_EXPENSIVE_PROVINCE, ("termahal", "paling mahal", "paling mahal")),
+    (Intent.CHEAPEST_PROVINCE, ("termurah", "paling murah")),
+    (Intent.MOST_EXPENSIVE_PROVINCE, ("termahal", "paling mahal")),
     (Intent.COMPARE_PROVINCES, ("banding", "vs", "dibanding", "bandingkan")),
     (
         Intent.PRICE_CHANGE,
@@ -129,7 +128,7 @@ def _detect_intent(text: str, has_commodity: bool) -> Intent:
                     return Intent.ALERTS
                 return intent
 
-    if "lonjakan" in text or "peringatan" in text:
+    if "peringatan" in text:
         return Intent.ALERTS
 
     if has_commodity:

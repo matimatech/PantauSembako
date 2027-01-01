@@ -341,7 +341,7 @@ def format_compare_provinces_message(
         return "Belum ada data harga untuk perbandingan ini."
 
     all_slugs: list[str] = []
-    for c in commodities1:
+    for c in commodities1 + commodities2:
         if c["slug"] not in all_slugs:
             all_slugs.append(c["slug"])
 

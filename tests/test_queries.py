@@ -1,7 +1,10 @@
 import pytest
 
 from tests.conftest import skip_no_db
-from pantausembako.web.queries import fetch_commodity_prices_across_provinces
+from pantausembako.web.queries import (
+    fetch_commodity_prices_across_provinces,
+    fetch_price_change,
+)
 
 
 @skip_no_db
@@ -24,9 +27,6 @@ def test_cross_province_prices_ordered_ascending():
         pytest.skip("No data for cabai_rawit_merah")
     prices = [r["price_idr"] for r in rows]
     assert prices == sorted(prices)
-
-
-from pantausembako.web.queries import fetch_price_change
 
 
 @skip_no_db

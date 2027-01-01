@@ -104,3 +104,27 @@ def test_price_change_basic():
 def test_price_change_empty():
     msg = format_price_change_message([])
     assert "belum ada" in msg.lower()
+
+
+def test_compare_provinces_commodity_only_in_province2():
+    summary1 = {
+        "province": {"name": "Sulsel"},
+        "commodities": [],
+    }
+    summary2 = {
+        "province": {"name": "DKI Jakarta"},
+        "commodities": [
+            {
+                "slug": "cabai_rawit_merah",
+                "name": "Cabai Rawit Merah",
+                "unit": "kg",
+                "retail_price_idr": 50000,
+            }
+        ],
+    }
+    msg = format_compare_provinces_message(
+        summary1, summary2, commodity_slug="cabai_rawit_merah"
+    )
+    assert "Cabai Rawit Merah" in msg
+    assert "DKI Jakarta" in msg
+    assert "belum ada data" in msg.lower()
