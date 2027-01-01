@@ -1,6 +1,6 @@
-# PantauSembako Sulsel
+# PantauSembako
 
-Sistem pemantauan harga bahan pokok harian *end-to-end* untuk membantu pemilik warung makan, katering, dan UMKM kuliner di **Sulawesi Selatan** mengambil keputusan belanja lebih cepat dan hemat.
+Sistem pemantauan harga bahan pokok harian *end-to-end* untuk membantu pemilik warung makan, katering, dan UMKM kuliner di **6 provinsi Indonesia** mengambil keputusan belanja lebih cepat dan hemat.
 
 ## Masalah yang Diselesaikan
 
@@ -8,10 +8,11 @@ Pemilik UMKM kuliner sering baru sadar margin tergerus setelah harga bahan pokok
 
 ## Cakupan Data
 
-- **5 Komoditas Pokok:** Cabai Rawit Merah, Bawang Merah, Telur Ayam Ras, Beras Medium, Minyak Goreng Curah.
+- **9 Komoditas Pokok:** Cabai Rawit Merah, Bawang Merah, Bawang Putih, Telur Ayam Ras, Beras Medium, Minyak Goreng Curah, Daging Sapi, Daging Ayam Ras, Gula Pasir.
+- **6 Provinsi Aktif:** Sulawesi Selatan, DKI Jakarta, Jawa Barat, Jawa Tengah, Jawa Timur, Sumatera Utara.
 - **2 Sumber Resmi:**
-  - **PIHPS Bank Indonesia** (Sulawesi Selatan, Pasar Tradisional & Pedagang Besar/Grosir).
-  - **SP2KP Kementerian Perdagangan** (Rata-rata eceran Provinsi Sulawesi Selatan).
+  - **PIHPS Bank Indonesia** (Pasar Tradisional & Pedagang Besar/Grosir per provinsi).
+  - **SP2KP Kementerian Perdagangan** (Rata-rata eceran per provinsi).
 
 ## Arsitektur Sistem
 
@@ -23,6 +24,7 @@ flowchart LR
     D --> E[SQL Analytics Views & Price Alerts]
     E --> F[Web Dashboard FastAPI]
     E --> G[Telegram Bot Notifier & Polling]
+    G --> H[NLP Parser bahasa natural]
 ```
 
 ## Fitur Utama
@@ -31,7 +33,7 @@ flowchart LR
 - **Analitik Berbasis SQL View:** Menghitung perubahan harian, perbandingan terhadap rata-rata 7 hari sebelumnya (`MA7`), deteksi rekor 30 hari, serta selisih hemat kulakan grosir vs pasar tradisional.
 - **Peringatan Anti-Spam:** Aturan lonjakan harga (`SPIKE_MA7` & `NEW_30D_HIGH`) dilengkapi *cooldown* 3 hari per komoditas dan pasar.
 - **Web Dashboard Responsif:** Katalog kartu per komoditas dengan bahasa sehari-hari, *sparkline* tren harian, sorotan peluang hemat kulakan, dan modal grafik fluktuasi 3 garis interaktif saat kartu diklik.
-- **Telegram Bot Interaktif:** Notifikasi otomatis saat lonjakan terdeteksi, ditambah perintah `/harga`, `/hemat`, `/peringatan`, dan `/cek <bahan>`.
+- **Telegram Bot Interaktif:** Notifikasi otomatis saat lonjakan terdeteksi, perintah slash (`/harga`, `/hemat`, `/peringatan`, `/cek <bahan>`), dan **bahasa natural** lewat NLP parser — user cukup mengetik "harga cabai di sulsel" atau "di mana beras paling murah". Mendukung perbandingan harga lintas provinsi (termurah, termahal, side-by-side).
 
 ## Struktur Proyek
 
@@ -46,6 +48,7 @@ PantauSembako/
     ├── transform/                # Pembersih & normalisasi data mentah
     ├── storage/                  # Upsert idempoten ke PostgreSQL
     ├── analytics/                # Mesin evaluasi peringatan + cooldown 3 hari
+    ├── nlp/                     # Parser bahasa natural (intent + entity extraction)
     ├── web/                      # FastAPI server, query dashboard, & UI statis
     ├── bot/                      # Formatter, pengirim notifikasi, & polling Telegram
     └── pipeline.py               # Entrypoint orkestrasi harian end-to-end
@@ -81,7 +84,12 @@ Buka `http://127.0.0.1:8000` di browser (desktop maupun mode layar HP).
 ```bash
 uv run python -m pantausembako.bot.polling
 ```
-Uji di Telegram dengan mengirim `/start`, `/harga`, `/hemat`, `/peringatan`, atau `/cek cabai`.
+Uji di Telegram dengan slash command (`/start`, `/harga`, `/hemat`, `/peringatan`, `/cek cabai`) atau bahasa natural:
+- "harga cabai di sulsel"
+- "di mana beras paling murah"
+- "bandingkan cabai sulsel vs jakarta"
+- "cabai naik berapa"
+- "hemat kulakan grosir"
 
 ## Pipeline Harian Otomatis (dari Laptop)
 
@@ -102,4 +110,4 @@ Workflow `.github/workflows/daily-pipeline.yml` tetap jalan 2x sehari di `ubuntu
 
 ---
 
-Diracik untuk UMKM Sulawesi Selatan oleh **Afrizal** ([matimatech/PantauSembako](https://github.com/matimatech/PantauSembako)).
+Diracik untuk UMKM Indonesia oleh **Afrizal** ([matimatech/PantauSembako](https://github.com/matimatech/PantauSembako)).
