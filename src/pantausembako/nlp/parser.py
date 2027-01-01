@@ -63,10 +63,6 @@ def _normalize(text: str) -> str:
 def extract_commodity(text: str) -> tuple[str | None, str | None]:
     normalized = _normalize(text)
 
-    for alias in _SORTED_AMBIGUOUS:
-        if alias in normalized:
-            continue
-
     for alias in _SORTED_COMMODITY_ALIASES:
         if alias in normalized:
             return _COMMODITY_LOOKUP[alias], None
@@ -76,9 +72,7 @@ def extract_commodity(text: str) -> tuple[str | None, str | None]:
             candidates = AMBIGUOUS_COMMODITIES[token]
             from pantausembako.nlp.entities import COMMODITY_NAMES
 
-            names = " atau ".join(
-                COMMODITY_NAMES[c] for c in candidates
-            )
+            names = " atau ".join(COMMODITY_NAMES[c] for c in candidates)
             return None, f"Maksud lo bahan {names}? Tulis lebih spesifik ya."
 
     return None, None
@@ -111,3 +105,66 @@ def extract_period(text: str) -> int | None:
             return _PERIOD_LOOKUP[alias]
 
     return None
+
+
+_INTENT_KEYWORDS: list[tuple[Intent, tuple[str, ...]]] = [
+    (Intent.CHEAPEST_PROVINCE, ("termurah", "paling murah", "paling murah")),
+    (Intent.MOST_EXPENSIVE_PROVINCE, ("termahal", "paling mahal", "paling mahal")),
+    (Intent.COMPARE_PROVINCES, ("banding", "vs", "dibanding", "bandingkan")),
+    (
+        Intent.PRICE_CHANGE,
+        ("naik", "turun", "lonjakan", "melonjak", "perubahan", "ubah"),
+    ),
+    (Intent.SAVINGS, ("hemat", "untung", "grosir", "kulakan")),
+    (Intent.LIST_PROVINCES, ("provinsi", "daerah", "wilayah", "area")),
+    (Intent.HELP, ("bantu", "cara", "halo", "hai", "mulai")),
+]
+
+
+def _detect_intent(text: str, has_commodity: bool) -> Intent:
+    for intent, keywords in _INTENT_KEYWORDS:
+        for kw in keywords:
+            if kw in text:
+                if intent == Intent.PRICE_CHANGE and not has_commodity:
+                    return Intent.ALERTS
+                return intent
+
+    if "lonjakan" in text or "peringatan" in text:
+        return Intent.ALERTS
+
+    if has_commodity:
+        return Intent.PRICE_CHECK
+
+    return Intent.UNKNOWN
+
+
+def parse(text: str) -> ParseResult:
+    normalized = _normalize(text)
+
+    commodity_slug, message = extract_commodity(normalized)
+    provinces = extract_provinces(normalized)
+    period_days = extract_period(normalized)
+
+    province_code = provinces[0] if provinces else None
+    province_code2 = provinces[1] if len(provinces) > 1 else None
+
+    if message is not None:
+        return ParseResult(
+            intent=Intent.UNKNOWN,
+            commodity_slug=commodity_slug,
+            province_code=province_code,
+            province_code2=province_code2,
+            period_days=period_days,
+            message=message,
+        )
+
+    intent = _detect_intent(normalized, commodity_slug is not None)
+
+    return ParseResult(
+        intent=intent,
+        commodity_slug=commodity_slug,
+        province_code=province_code,
+        province_code2=province_code2,
+        period_days=period_days,
+        message=None,
+    )

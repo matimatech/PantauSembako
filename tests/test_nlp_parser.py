@@ -5,6 +5,7 @@ from pantausembako.nlp.parser import (
     extract_commodity,
     extract_period,
     extract_provinces,
+    parse,
 )
 
 
@@ -79,3 +80,75 @@ def test_parse_result_dataclass():
     )
     assert r.intent == Intent.PRICE_CHECK
     assert r.commodity_slug == "cabai_rawit_merah"
+
+
+def test_parse_price_check():
+    r = parse("harga cabai di sulsel")
+    assert r.intent == Intent.PRICE_CHECK
+    assert r.commodity_slug == "cabai_rawit_merah"
+    assert r.province_code == "73"
+    assert r.message is None
+
+
+def test_parse_price_check_no_province():
+    r = parse("harga beras berapa")
+    assert r.intent == Intent.PRICE_CHECK
+    assert r.commodity_slug == "beras_medium"
+    assert r.province_code is None
+
+
+def test_parse_cheapest():
+    r = parse("di mana cabai paling murah")
+    assert r.intent == Intent.CHEAPEST_PROVINCE
+    assert r.commodity_slug == "cabai_rawit_merah"
+
+
+def test_parse_most_expensive():
+    r = parse("beras termahal di mana")
+    assert r.intent == Intent.MOST_EXPENSIVE_PROVINCE
+
+
+def test_parse_compare():
+    r = parse("bandingkan cabai sulsel vs jakarta")
+    assert r.intent == Intent.COMPARE_PROVINCES
+    assert r.commodity_slug == "cabai_rawit_merah"
+    assert r.province_code == "73"
+    assert r.province_code2 == "31"
+
+
+def test_parse_price_change():
+    r = parse("cabai naik berapa")
+    assert r.intent == Intent.PRICE_CHANGE
+    assert r.commodity_slug == "cabai_rawit_merah"
+
+
+def test_parse_alerts_no_commodity():
+    r = parse("ada lonjakan harga")
+    assert r.intent == Intent.ALERTS
+
+
+def test_parse_savings():
+    r = parse("hemat kulakan grosir sulsel")
+    assert r.intent == Intent.SAVINGS
+    assert r.province_code == "73"
+
+
+def test_parse_list_provinces():
+    r = parse("provinsi apa saja yang aktif")
+    assert r.intent == Intent.LIST_PROVINCES
+
+
+def test_parse_help():
+    r = parse("halo bantu saya")
+    assert r.intent == Intent.HELP
+
+
+def test_parse_unknown():
+    r = parse("asdfgh jkl")
+    assert r.intent == Intent.UNKNOWN
+
+
+def test_parse_ambiguous_sets_message():
+    r = parse("harga bawang")
+    assert r.message is not None
+    assert r.commodity_slug is None
