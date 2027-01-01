@@ -425,3 +425,50 @@ def fetch_commodity_detail(
         "history": history,
         "recent_alerts": recent_alerts,
     }
+
+
+CROSS_PROVINCE_PRICES_SQL = """
+WITH latest_per_province AS (
+    SELECT province_code, MAX(price_date) AS max_date
+    FROM v_daily_price_metrics
+    WHERE commodity_slug = %s
+      AND source = 'pihps'
+      AND market_type = 'traditional_market'
+      AND price_idr IS NOT NULL
+    GROUP BY province_code
+)
+SELECT
+    m.province_code,
+    COALESCE(p.name, m.province_code) AS province_name,
+    m.price_idr,
+    m.price_date
+FROM v_daily_price_metrics m
+JOIN latest_per_province lp
+    ON lp.province_code = m.province_code
+   AND lp.max_date = m.price_date
+LEFT JOIN provinces p ON p.code = m.province_code
+WHERE m.commodity_slug = %s
+  AND m.source = 'pihps'
+  AND m.market_type = 'traditional_market'
+  AND m.price_idr IS NOT NULL
+  AND COALESCE(p.is_active, TRUE)
+ORDER BY m.price_idr ASC;
+"""
+
+
+def fetch_commodity_prices_across_provinces(
+    commodity_slug: str,
+) -> list[dict[str, Any]]:
+    """Return latest PIHPS traditional-market retail price for one commodity across all active provinces, cheapest first."""
+    with psycopg.connect(get_database_url(), row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute(CROSS_PROVINCE_PRICES_SQL, (commodity_slug, commodity_slug))
+            return [
+                {
+                    "province_code": row["province_code"],
+                    "province_name": row["province_name"],
+                    "price_idr": row["price_idr"],
+                    "price_date": _to_iso(row["price_date"]),
+                }
+                for row in cur.fetchall()
+            ]
