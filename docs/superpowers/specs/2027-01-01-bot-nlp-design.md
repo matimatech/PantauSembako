@@ -118,33 +118,42 @@ penyesuaian:
 
 **`parser.py`** (baru) — bagian utama:
 - `ParseResult` dataclass: `intent`, `commodity_slug?`, `province_code?`,
-  `province_code2?`, `period_days?`.
+  `province_code2?`, `period_days?`, `message?`. Field `message?` dipakai untuk
+  klarifikasi: kalau parser deteksi komoditas ambigu ("bawang" → merah/putih,
+  "daging" → sapi/ayam), isi `message` dengan pertanyaan klarifikasi. Dispatcher
+  cek: kalau `message` ada, langsung return string itu, skip handler.
 - `parse(text: str) -> ParseResult` — entry point. Urutan:
   1. Normalisasi (lowercase, strip, collapse whitespace).
   2. Extract entitas (komoditas, provinsi, periode) via alias lookup.
   3. Detect intent via keyword priority order.
-  4. Resolve ambiguous commodity (kalau "bawang" dan ada 2 kandidat, tanya
-     klarifikasi — return intent `help` dengan pesan klarifikasi). (Catatan:
-     ini titik desain — lihat "Titik Desain" di bawah.)
+  4. Resolve ambiguous commodity (kalau "bawang" dan ada 2 kandidat, isi field
+     `message` dengan pertanyaan klarifikasi — "bawang merah atau putih yang lo
+     maksud?"). Dispatcher cek `message` dulu sebelum route ke handler.
   5. Return `ParseResult`.
 
 ### 2. Database Queries (`src/pantausembako/web/queries.py`)
 
 Tambah 3 fungsi query baru:
 
-- `fetch_commodity_prices_across_provinces(commodity_slug, period_days=1)` —
-  ambil harga 1 komoditas di semua provinsi aktif untuk tanggal terbaru. Return
-  list of `{province_code, province_name, price_idr, price_date}`. Untuk intent
+- `fetch_commodity_prices_across_provinces(commodity_slug)` — ambil harga 1
+  komoditas di semua provinsi aktif untuk tanggal terbaru. Return list of
+  `{province_code, province_name, price_idr, price_date}`. Untuk intent
   `cheapest_province` & `most_expensive_province`.
+  - **Price series: PIHPS traditional_market retail** (`source='pihps'`,
+    `market_type='traditional_market'`) — paling relevan buat warung/UMKM yang
+    beli di pasar tradisional. Filter source eksplisit, jangan COALESCE antar
+    source (mencegah NULL SP2KP mengacaukan ranking).
+  - Latest-date-only per province (bukan agregat period). `period_days` param
+    tidak dipakai di query ini — parser tetap ekstrak period untuk intent lain.
 - `fetch_price_change(commodity_slug?, province_code?)` — ambil perubahan harga
-  (hari ini vs kemarin, atau vs MA7). Reuse `v_daily_price_metrics` yang sudah
-  ada. Untuk intent `price_change`.
+  hari ini vs kemarin (`pct_vs_prev_day` dari `v_daily_price_metrics`). Reuse
+  view yang sudah ada. Untuk intent `price_change`.
+  - **Metric: prev-day** (`pct_vs_prev_day`), bukan MA7. Alasan: lebih intuitif
+    buat UMKM ("naik dari kemarin"), dan MA7 sudah ada di detail `/cek`.
 
-Catatan: `compare_provinces` butuh harga 2 provinsi untuk 1 komoditas. Bisa
-reuse query yang sudah ada (`fetch_commodity_history` atau
-`fetch_dashboard_summary` untuk masing-masing provinsi) atau pakai query
-cross-province yang sama dengan `cheapest` lalu filter 2 provinsi. Pilih yang
-lebih sederhana saat implementasi.
+Catatan: `compare_provinces` butuh harga 2 provinsi untuk 1 komoditas. Pakai
+query cross-province yang sama dengan `cheapest` lalu filter 2 provinsi yang
+diminta. Lebih sederhana daripada 2x call `fetch_dashboard_summary`.
 
 ### 3. Bot Formatter (`src/pantausembako/bot/notifier.py`)
 
